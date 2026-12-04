@@ -1,0 +1,18 @@
+{
+  "id": "cp-christmas-express",
+  "name": "Christmas Express",
+  "version": "1.0.0",
+  "description": "A station platform at night: while Claude waits for your permission someone waits with a gift, your answer brings the train in and its doors open, express trains rush past while Claude works, and a finished task is a reunion. In December the rain turns to snow.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

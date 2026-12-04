@@ -1,0 +1,1157 @@
+<!--
+  FM Tuner — City Pop pack for MOLTamp
+  The dial of a walnut hi-fi tuner playing whatever your Mac plays (Spotify, Apple Music…). Every track has its own station: the needle sweeps to it when the track changes, the last tracks stay marked on the dial, the RDS window scrolls the artist and the title, STEREO lights while it plays and TUNED once the needle is on the station. Click the dial to play or pause, the knob for the next track.
+  Author: j0j0 · License: MIT
+-->
+<div id="cy-root"><canvas id="cy-canvas"></canvas><div id="cy-label"></div></div>
+
+<style>
+  #cy-root { position: absolute; inset: 0; overflow: hidden; background: var(--c-chrome-bg); container-type: size; }
+  #cy-canvas { display: block; width: 100%; height: 100%; }
+  #cy-label {
+    position: absolute; left: 8px; bottom: 6px; pointer-events: none; letter-spacing: 0.08em;
+    color: var(--c-chrome-dim); text-shadow: 0 0 6px var(--c-chrome-bg);
+    font: calc(clamp(8px, 3.4cqw, 12px) * var(--user-text-scale, 1)) 'SF Mono', Menlo, 'Hiragino Sans', monospace;
+  }
+</style>
+
+<script>
+// cyber-kit — shared runtime of the Cyberpunk widget pack (MIT, j0j0).
+// Skin colours resolved for canvas use, DPR-aware canvas, pause when hidden, Claude state, telemetry.
+var CK = (function () {
+  'use strict';
+
+  var hasSdk = typeof window.moltamp !== 'undefined';
+
+  // ------------------------------------------------------------------ skin colours
+  var VARS = {
+    bg: '--c-chrome-bg', text: '--c-chrome-text', accent: '--c-chrome-accent', dim: '--c-chrome-dim',
+    border: '--c-chrome-border', fg: '--t-foreground', termBg: '--t-background', red: '--t-red',
+    green: '--t-green', yellow: '--t-yellow', blue: '--t-blue', cyan: '--t-cyan', magenta: '--t-magenta'
+  };
+  // A colour missing from the skin borrows another skin colour, never a hardcoded value.
+  var BORROW = {
+    text: ['fg', 'accent'], fg: ['text', 'accent'], accent: ['text', 'fg'], dim: ['text', 'fg'], border: ['dim', 'text'],
+    bg: ['termBg'], termBg: ['bg'], red: ['magenta', 'accent'], green: ['cyan', 'accent'], yellow: ['accent', 'red'],
+    blue: ['cyan', 'accent'], cyan: ['blue', 'accent'], magenta: ['red', 'accent']
+  };
+  var probeEl = document.createElement('span');
+  probeEl.style.display = 'none';
+  (document.body || document.documentElement).appendChild(probeEl);
+  var pc = document.createElement('canvas');
+  pc.width = pc.height = 1;
+  var pctx = pc.getContext('2d', { willReadFrequently: true });
+  var rgb = {};
+  var c = {};
+
+  // Resolves any CSS colour the skin may use (hex, rgb, var(), color-mix()) to RGB bytes.
+  function readVar(name) {
+    var raw = getComputedStyle(document.documentElement).getPropertyValue(VARS[name]).trim();
+    if (!raw) return null;
+    probeEl.style.color = '';
+    probeEl.style.color = raw;
+    var computed = getComputedStyle(probeEl).color;
+    pctx.fillStyle = '#010203';
+    pctx.fillStyle = computed;
+    if (pctx.fillStyle === '#010203' && computed !== 'rgb(1, 2, 3)') return null;
+    pctx.clearRect(0, 0, 1, 1);
+    pctx.fillRect(0, 0, 1, 1);
+    var d = pctx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  }
+
+  function refreshColors() {
+    var name, raw = {};
+    for (name in VARS) raw[name] = readVar(name);
+    for (name in VARS) {
+      var v = raw[name], chain = BORROW[name] || [];
+      for (var i = 0; !v && i < chain.length; i++) v = raw[chain[i]];
+      if (!v) {
+        // Last resort: the host's own text colour, still a skin value.
+        probeEl.style.color = '';
+        var m = /(\d+)\D+(\d+)\D+(\d+)/.exec(getComputedStyle(document.body || document.documentElement).color) || [0, 128, 128, 128];
+        v = [+m[1], +m[2], +m[3]];
+      }
+      rgb[name] = v;
+      c[name] = 'rgb(' + v[0] + ',' + v[1] + ',' + v[2] + ')';
+    }
+  }
+  refreshColors();
+
+  function rgba(name, a) {
+    var v = rgb[name] || rgb.text;
+    return 'rgba(' + v[0] + ',' + v[1] + ',' + v[2] + ',' + a + ')';
+  }
+
+  function mix(a, b, t, alpha) {
+    var x = rgb[a] || rgb.text, y = rgb[b] || rgb.text;
+    var r = Math.round(x[0] + (y[0] - x[0]) * t), g = Math.round(x[1] + (y[1] - x[1]) * t), bl = Math.round(x[2] + (y[2] - x[2]) * t);
+    return alpha === undefined ? 'rgb(' + r + ',' + g + ',' + bl + ')' : 'rgba(' + r + ',' + g + ',' + bl + ',' + alpha + ')';
+  }
+
+  function lum(name) {
+    var v = rgb[name] || rgb.text;
+    return (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]) / 255;
+  }
+
+  // ------------------------------------------------------------------ sdk wrappers
+  // moltamp.poll only: it cleans itself up when the widget unloads (store rule: no raw setInterval).
+  function poll(ms, fn) {
+    if (hasSdk && moltamp.poll) return moltamp.poll(ms, fn);
+    return function () {};
+  }
+
+  function subscribe(store, selector, cb) {
+    if (!hasSdk || !moltamp.subscribe) return function () {};
+    try { return moltamp.subscribe(store, selector, cb) || function () {}; } catch (e) { return function () {}; }
+  }
+
+  function call(channel) {
+    if (!hasSdk || !moltamp.call) return Promise.reject(new Error('no sdk'));
+    try { return Promise.resolve(moltamp.call.apply(moltamp, arguments)); } catch (e) { return Promise.reject(e); }
+  }
+
+  // ------------------------------------------------------------------ text scale (Settings > Display)
+  var textScale = 1;
+  if (hasSdk && moltamp.settings) {
+    moltamp.settings.read().then(function (cfg) {
+      cfg = cfg || {};
+      if (typeof cfg.widgetTextScale === 'number') textScale = cfg.widgetTextScale;
+      document.documentElement.style.setProperty('--user-text-scale', String(textScale));
+    }).catch(function () { /* first run: no settings */ });
+  }
+
+  function font(size, weight) {
+    return (weight || 'normal') + ' ' + Math.max(7, size * textScale).toFixed(1) +
+      'px "SF Mono", Menlo, "Hiragino Sans", "Hiragino Kaku Gothic ProN", monospace';
+  }
+
+  // ------------------------------------------------------------------ Claude shell state
+  var STATES = ['idle', 'thinking', 'streaming', 'tool-use', 'permission', 'error', 'complete'];
+  var state = { name: 'idle', since: performance.now(), seen: false };
+  var stateListeners = [];
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.type !== 'moltamp:push' || d.subscriptionId !== 'shell-state' || STATES.indexOf(d.data) < 0) return;
+    var prev = state.name;
+    state.name = d.data;
+    state.since = performance.now();
+    state.seen = true;
+    for (var i = 0; i < stateListeners.length; i++) {
+      try { stateListeners[i](state.name, prev); } catch (err) { /* keep other listeners alive */ }
+    }
+  });
+
+  function currentState() {
+    // "complete" is a moment, not a mode: fall back to idle after a few seconds.
+    if (state.name === 'complete' && performance.now() - state.since > 4000) return 'idle';
+    return state.name;
+  }
+
+  // ------------------------------------------------------------------ terminal telemetry
+  var tel = { bytes: 0, activity: 'idle', level: 0, started: false };
+  function telemetry() {
+    if (!tel.started) {
+      tel.started = true;
+      subscribe('telemetry', 'bytesPerSec', function (v) { tel.bytes = Number(v) || 0; });
+      subscribe('telemetry', 'activity', function (v) { tel.activity = v || 'idle'; });
+    }
+    return tel;
+  }
+
+  // 0..1 terminal energy, log-scaled bytes plus the activity level, smoothed by the caller's dt.
+  function telemetryLevel(dt) {
+    var target = Math.min(1, Math.log(1 + tel.bytes) / Math.log(1 + 200000)) * 0.75 +
+      (tel.activity === 'high' ? 0.35 : tel.activity === 'low' ? 0.15 : 0);
+    tel.level += (Math.min(1, target) - tel.level) * (1 - Math.exp(-(dt || 0.016) / 0.5));
+    return tel.level;
+  }
+
+  // ------------------------------------------------------------------ Claude Code hook events
+  // event.events is a ring buffer of the last ~200 hook payloads from every session; callers only
+  // want what is new, so entries are de-duplicated by timestamp, hook, tool and session.
+  var evSeen = {}, evQueue = [], evListeners = [], evStarted = false;
+  function eventKey(e) { return [e._ts, e._hook || e.hook_event_name, e.tool_name, e._session || e.session_id].join('|'); }
+  function onEvents(cb) {
+    evListeners.push(cb);
+    if (evStarted) return;
+    evStarted = true;
+    var first = true;
+    subscribe('event', 'events', function (v) {
+      var list = Array.isArray(v) ? v : v && typeof v === 'object' ? Object.keys(v).map(function (k) { return v[k]; }) : [];
+      var fresh = [];
+      for (var i = 0; i < list.length; i++) {
+        var e = list[i];
+        if (!e || typeof e !== 'object') continue;
+        var k = eventKey(e);
+        if (evSeen[k]) continue;
+        evSeen[k] = true;
+        evQueue.push(k);
+        fresh.push(e);
+      }
+      while (evQueue.length > 800) delete evSeen[evQueue.shift()];
+      var history = first;
+      first = false;
+      if (fresh.length) for (var j = 0; j < evListeners.length; j++) {
+        try { evListeners[j](fresh, history); } catch (err) { /* keep other listeners alive */ }
+      }
+    });
+  }
+
+  // A failure is read from the tool's response or the hook name, never from its input
+  // (a command that merely contains the word "error" is not a failure).
+  function isFailure(e) {
+    var hook = String(e.hook_event_name || e._hook || '');
+    if (/fail|error/i.test(hook)) return true;
+    var r = e.tool_response;
+    if (!r || typeof r !== 'object') return false;
+    if (r.is_error === true || r.isError === true || r.success === false || r.interrupted === true) return true;
+    var code = r.exitCode !== undefined ? r.exitCode : r.exit_code !== undefined ? r.exit_code : r.code;
+    if (typeof code === 'number' && code !== 0) return true;
+    return typeof r.error === 'string' && r.error.length > 0;
+  }
+
+  function toolLabel(name) {
+    name = String(name || '?');
+    if (name.indexOf('mcp__') !== 0) return name;
+    // mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_screenshot -> chrome-devtools
+    var server = name.split('__')[1] || 'mcp';
+    server = server.replace(/^plugin_/, '').replace(/^claude_ai_/, '').split('_').pop();
+    return 'mcp:' + server;
+  }
+
+  // ------------------------------------------------------------------ Claude session stats
+  // In MOLTamp 3.2.2, telemetry.read hands over Claude's raw status line payload (context_window, cost,
+  // rate_limits) and stats.read only holds lifetime aggregates, contrary to the docs. Both are read so the
+  // documented shape (contextPct, cost, rate5h…) still works if a later version fixes stats.read.
+  // Resolves to a normalised object, or null when no session data is flowing.
+  function sessNum(v) { var n = typeof v === 'string' ? parseFloat(v) : v; return typeof n === 'number' && isFinite(n) ? n : null; }
+  function sessPick(o, paths) {
+    for (var i = 0; i < paths.length; i++) {
+      var v = o, parts = paths[i].split('.');
+      for (var j = 0; j < parts.length && v !== null && v !== undefined; j++) v = v[parts[j]];
+      v = sessNum(v);
+      if (v !== null) return v;
+    }
+    return null;
+  }
+  function normaliseSession(s) {
+    var rl = s.rate_limits || s.rateLimits || {}, m = s.model;
+    var out = {
+      contextPct: sessPick(s, ['context_window.used_percentage', 'contextPct', 'context_pct']),
+      cost: sessPick(s, ['cost.total_cost_usd', 'cost', 'costUsd', 'cost_usd']),
+      tokensIn: sessPick(s, ['context_window.total_input_tokens', 'tokensIn', 'tokens_in']),
+      tokensOut: sessPick(s, ['context_window.total_output_tokens', 'tokensOut', 'tokens_out']),
+      apiMs: sessPick(s, ['cost.total_api_duration_ms', 'apiTime']),
+      model: m && typeof m === 'object' ? String(m.display_name || m.id || '') : String(m || ''),
+      modelId: m && typeof m === 'object' ? String(m.id || '') : String(m || ''),
+      rate5h: rl.five_hour !== undefined ? rl.five_hour : s.rate5h !== undefined ? s.rate5h : null,
+      rate7d: rl.seven_day !== undefined ? rl.seven_day : s.rate7d !== undefined ? s.rate7d : null,
+      sessionId: String(s.session_id || s.sessionId || ''),
+      raw: s
+    };
+    var any = out.contextPct !== null || out.cost !== null || out.tokensIn !== null || out.rate5h !== null;
+    return any ? out : null;
+  }
+  // telemetry.read returns whichever session refreshed its status line last; with several Claude sessions open,
+  // stay on one while it keeps reporting (within a minute) so readings don't flip between sessions.
+  var sessCache = {}, sessFocus = '';
+  function readSession() {
+    return call('telemetry.read').catch(function () { return null; }).then(function (t) {
+      var fromStatus = t && typeof t === 'object' ? normaliseSession(t) : null;
+      if (fromStatus) {
+        var id = fromStatus.sessionId || 'session', now = Date.now();
+        sessCache[id] = { s: fromStatus, at: now };
+        var cur = sessCache[sessFocus];
+        if (!cur || now - cur.at > 60000) sessFocus = id;
+        Object.keys(sessCache).forEach(function (k) { if (now - sessCache[k].at > 3600e3) delete sessCache[k]; });
+        return sessCache[sessFocus].s;
+      }
+      return call('stats.read').then(function (s) { return s && typeof s === 'object' ? normaliseSession(s) : null; })
+        .catch(function () { return null; });
+    });
+  }
+
+  // ------------------------------------------------------------------ canvas + loop
+  // Paused while off screen (hidden tab) or while the whole page is hidden; both must clear to resume.
+  var onScreen = true, pageVisible = !document.hidden, watching = false;
+  function visibleNow() { return onScreen && pageVisible; }
+  function watch(el) {
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries) { onScreen = entries[entries.length - 1].isIntersecting; }).observe(el);
+    }
+    if (!watching) {
+      watching = true;
+      document.addEventListener('visibilitychange', function () { pageVisible = !document.hidden; });
+    }
+  }
+
+  function surface(el) {
+    var s = { el: el, ctx: el.getContext('2d'), w: 0, h: 0, dpr: 1, resized: true };
+    s.fit = function () {
+      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      var w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
+      if (w !== s.w || h !== s.h || dpr !== s.dpr) {
+        s.w = w; s.h = h; s.dpr = dpr;
+        el.width = Math.round(w * dpr);
+        el.height = Math.round(h * dpr);
+        s.resized = true;
+      }
+      s.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return s;
+    };
+    watch(el);
+    return s;
+  }
+
+  function loop(fn, fpsCap) {
+    var last = 0, lastDraw = 0, logged = false, cap = fpsCap || 60;
+    function frame(now) {
+      requestAnimationFrame(frame);
+      if (!visibleNow()) { last = 0; return; }
+      if (now - lastDraw < 1000 / cap - 2) return;
+      var dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
+      last = lastDraw = now;
+      try { fn(dt, now / 1000); } catch (e) {
+        if (!logged) { logged = true; console.error('[cyber-kit]', e); }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function resetCtx(ctx) {
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
+  }
+
+  // ------------------------------------------------------------------ small utils
+  function hash(str) {
+    var h = 2166136261;
+    str = String(str);
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return ((h >>> 0) % 100000) / 100000;
+  }
+
+  function prng(seed) {
+    var a = (seed * 4294967296) >>> 0 || 1;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = Math.imul(a ^ (a >>> 15), a | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function fmtBytes(b) {
+    if (hasSdk && moltamp.fmt && moltamp.fmt.bytes) return moltamp.fmt.bytes(b);
+    var u = ['B', 'KB', 'MB', 'GB'], i = 0;
+    while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+    return b.toFixed(i ? 1 : 0) + ' ' + u[i];
+  }
+
+  // Skin switches update CSS variables live; re-resolve once a second.
+  poll(1000, refreshColors);
+
+  return {
+    c: c, rgb: rgb, rgba: rgba, mix: mix, lum: lum, refreshColors: refreshColors,
+    poll: poll, subscribe: subscribe, call: call, font: font,
+    state: currentState, stateInfo: state, onState: function (cb) { stateListeners.push(cb); },
+    telemetry: telemetry, telemetryLevel: telemetryLevel,
+    onEvents: onEvents, isFailure: isFailure, toolLabel: toolLabel, readSession: readSession,
+    surface: surface, loop: loop, resetCtx: resetCtx, isVisible: visibleNow,
+    hash: hash, prng: prng, fmtBytes: fmtBytes,
+    meta: (hasSdk && moltamp.meta) || { context: 'panel' }
+  };
+})();
+
+// city-pop-pix — shared runtime of the City Pop pack (MIT, j0j0).
+// The day's palette on the Mac clock, a pixel grid at a fixed pixel size, flat gradients, a 3x5 font, kana in the
+// system Japanese font cut to 1 bit, and characters drawn from shapes so a finer grid gives them more detail.
+const TAU = Math.PI * 2;
+function rgb(h) { h = h.replace('#', ''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+function rgba(h, a) { const c = rgb(h); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+function mix(a, b, k) { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join(''); }
+function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+// Widgets have a DOM; visualizers run in a worker, where only OffscreenCanvas exists.
+function newCanvas(w, h) {
+  if (typeof document === 'undefined') return new OffscreenCanvas(w || 1, h || 1);
+  const c = document.createElement('canvas');
+  c.width = w || 1; c.height = h || 1;
+  return c;
+}
+function prng(seed) {
+  let a = (seed * 4294967296) >>> 0 || 1;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// ------------------------------------------------------------------ the day
+const AMB = {
+  pool: { name: 'Pool Side ’82', jp: 'プールサイド', sky1: '#1d4cc2', sky2: '#5d93ec', sea: '#2fb5c8', sun: '#ffd447', ink: '#0f1f4b', paper: '#f8f7f1',
+    shade: '#16336f', red: '#e8443a', yellow: '#ffcf2e', turq: '#22b07d', neon: '#ff7aa8', glow: '#fff2a8', lights: 0.12 },
+  night: { name: 'Night Cruising', jp: 'ナイト・クルージング', sky1: '#090d2b', sky2: '#2b1d5e', sea: '#14246a', sun: '#ffd6a0', ink: '#e9e8ff', paper: '#141a44',
+    shade: '#070a22', red: '#ff4f9a', yellow: '#ffc15e', turq: '#3fe0d0', neon: '#ff4f9a', glow: '#a7ecff', lights: 1 },
+  dusk: { name: 'Adventure Dusk', jp: 'アドベンチャー', sky1: '#3f2f9e', sky2: '#f28bb2', sea: '#20409a', sun: '#ffd7b0', ink: '#1c1542', paper: '#fbf0f5',
+    shade: '#2a1f63', red: '#ff6f91', yellow: '#ffd36b', turq: '#7fd3e6', neon: '#ff9ccd', glow: '#fff1f7', lights: 0.55 },
+  kissa: { name: 'Kissa Lo-fi', jp: '喫茶ローファイ', sky1: '#241b22', sky2: '#5b4650', sea: '#2f4a52', sun: '#f4c56f', ink: '#f2e7d2', paper: '#2a201c',
+    shade: '#140f0d', red: '#d9694a', yellow: '#e7b24c', turq: '#8db39a', neon: '#f4c56f', glow: '#ffe2a6', lights: 0.8 },
+  wave: { name: 'Big Wave', jp: 'ビッグ・ウェイブ', sky1: '#2a8fd6', sky2: '#a6e3f6', sea: '#0f6fae', sun: '#ffe08a', ink: '#0c2a45', paper: '#f4fbfd',
+    shade: '#0b3557', red: '#ef4b3f', yellow: '#ffc93c', turq: '#2fc4c0', neon: '#ff8f6b', glow: '#ffffff', lights: 0.05 },
+  skies: { name: 'Brasilian Skies', jp: 'ブラジリアン・スカイズ', sky1: '#1f4fb8', sky2: '#62b0ea', sea: '#1e4fa0', sun: '#ffd166', ink: '#1a1a3a', paper: '#fff7ec',
+    shade: '#16306e', red: '#e83b3b', yellow: '#f39a2c', turq: '#2eaa5c', neon: '#7a3fb0', glow: '#ffffff', lights: 0.05 }
+};
+// The palettes are toned like a sun-faded record sleeve: saturation down, darks lifted, whites eased, so a widget
+// can stay on screen all day without glaring.
+function faded(hex) {
+  const [r, g, b] = rgb(hex).map((v) => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0, sat = 0, l = (mx + mn) / 2;
+  if (d) {
+    sat = d / (1 - Math.abs(2 * l - 1));
+    h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  }
+  sat *= 0.72; l = 0.08 + l * 0.84;
+  const c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs((h % 2 + 2) % 2 - 1)), m = l - c / 2;
+  const [r1, g1, b1] = h < 0 || h >= 6 ? [c, 0, x] : h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+  return '#' + [r1, g1, b1].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+}
+Object.values(AMB).forEach((a) => Object.keys(a).forEach((k) => { if (/^#[0-9a-f]{6}$/i.test(a[k])) a[k] = faded(a[k]); }));
+// Each ambiance takes over at its hour (minutes after midnight) and fades in from the previous one.
+const DAY = [
+  { at: 90, amb: 'kissa', when: 'fin de nuit' },
+  { at: 360, amb: 'wave', when: 'le matin' },
+  { at: 600, amb: 'pool', when: 'midi' },
+  { at: 900, amb: 'skies', when: 'l\'après-midi' },
+  { at: 1080, amb: 'dusk', when: 'le couchant' },
+  { at: 1230, amb: 'night', when: 'la nuit' }
+];
+const DAY_FADE = 45;
+function blendAmb(a, b, f) {
+  const out = {};
+  Object.keys(a).forEach((k) => {
+    const x = a[k], y = b[k];
+    if (typeof x === 'number') out[k] = x + (y - x) * f;
+    else if (/^#[0-9a-f]{6}$/i.test(x)) out[k] = mix(x, y, f);
+    else out[k] = f < 0.5 ? x : y;
+  });
+  return out;
+}
+// Before 01:30 the night that started the evening before is still on.
+function dayPeriod(m) { let i = DAY.length - 1; DAY.forEach((d, j) => { if (m >= d.at) i = j; }); return i; }
+function dayAmb(m) {
+  const i = dayPeriod(m), cur = DAY[i], prev = DAY[(i + DAY.length - 1) % DAY.length], since = (m - cur.at + 1440) % 1440;
+  return since < DAY_FADE ? blendAmb(AMB[prev.amb], AMB[cur.amb], since / DAY_FADE) : AMB[cur.amb];
+}
+// Harness pages pin the hour through CP_TEST_MINUTES; MOLTamp never sets it.
+function dayMinutes() {
+  if (typeof globalThis.CP_TEST_MINUTES === 'number') return globalThis.CP_TEST_MINUTES;
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+}
+let palMinute = -1, palNow = null;
+function dayPalette() {
+  const m = Math.floor(dayMinutes());
+  if (m !== palMinute) { palMinute = m; palNow = dayAmb(m); }
+  return palNow;
+}
+const RAINBOW = ['#e83b3b', '#f39a2c', '#f5d33a', '#2eaa5c', '#2d8fd6', '#2d5fc1', '#7a3fb0'];
+const LED = '"SF Mono", Menlo, "Hiragino Sans", monospace';
+const toolCol = (tool, p) => /Read|Grep|Glob/.test(tool) ? p.turq : /Edit|Write/.test(tool) ? p.red : /Bash/.test(tool) ? p.yellow : /Agent|Task/.test(tool) ? p.neon : /Web/.test(tool) ? p.sky2 : p.paper;
+const STATE_JP = { idle: '休憩中', thinking: '考え中…', streaming: '執筆中', 'tool-use': '作業中', permission: '確認待ち', error: 'エラー!', complete: '完了!' };
+
+// ------------------------------------------------------------------ pixel kit
+// Gradients are flat: a mix of the two colours, or a transparent veil when one side is empty.
+function blend(c1, c2, level) {
+  const lv = Math.max(0, Math.min(1, level));
+  if (!c1 && !c2) return 'rgba(0,0,0,0)';
+  if (!c1) return rgba(c2, lv);
+  if (!c2) return rgba(c1, 1 - lv);
+  return mix(c1, c2, lv);
+}
+// 3x5 pixel font for digits and Latin capitals.
+const FONT = {
+  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111',
+  F: '111100110100100', G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010',
+  K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '010101101101010',
+  P: '110101110100100', Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010',
+  U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010',
+  Z: '111001010100111', 0: '111101101101111', 1: '010110010010111', 2: '110001010100111', 3: '110001010001110',
+  4: '101101111001001', 5: '111100110001110', 6: '011100111101111', 7: '111001010010010', 8: '111101111101111',
+  9: '111101111001110', ' ': '000000000000000', '.': '000000000000010', ':': '000010000010000', '-': '000000111000000',
+  '/': '001001010100100', '%': '101001010100101', '!': '010010010000010', '?': '110001010000010', '>': '100110111110100',
+  '+': '000010111010000', '#': '101111101111101', "'": '010010000000000', '(': '010100100100010', ')': '010001001001010',
+  '=': '000111000111000', '_': '000000000000111', ',': '000000000010100', '♭': '100100110101110'
+};
+// Web fonts are blocked in widgets: kana come from the system Japanese font, cut to 1 bit so they stay pixel art.
+const JP_FONT = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Osaka", sans-serif';
+const jpCache = new Map(), jpCanvas = newCanvas(), jpCtx = jpCanvas.getContext('2d', { willReadFrequently: true });
+function jpBitmap(s, size) {
+  const key = size + '|' + s;
+  let b = jpCache.get(key);
+  if (b) return b;
+  jpCtx.font = '600 ' + size + 'px ' + JP_FONT;
+  const w = Math.max(1, Math.ceil(jpCtx.measureText(s).width)), h = size + 2;
+  jpCanvas.width = w; jpCanvas.height = h;
+  jpCtx.font = '600 ' + size + 'px ' + JP_FONT; jpCtx.textBaseline = 'top'; jpCtx.fillStyle = '#ffffff'; jpCtx.fillText(s, 0, 1);
+  const d = jpCtx.getImageData(0, 0, w, h).data, bits = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) bits[i] = d[i * 4 + 3] > 120 ? 1 : 0;
+  b = { w, h, bits };
+  jpCache.set(key, b);
+  if (jpCache.size > 300) jpCache.delete(jpCache.keys().next().value);
+  return b;
+}
+const AROUND = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]];
+// Drawing helpers on a scene's grid, in grid pixels.
+function kit(c) {
+  const K = { c, w: 0, h: 0 };
+  const R = Math.round;
+  K.rect = (x, y, w, h, col) => {
+    const x0 = R(x), y0 = R(y), ww = R(x + w) - x0, hh = R(y + h) - y0;
+    if (ww > 0 && hh > 0) { c.fillStyle = col; c.fillRect(x0, y0, ww, hh); }
+  };
+  K.px = (x, y, col) => { c.fillStyle = col; c.fillRect(R(x), R(y), 1, 1); };
+  K.blend = (x, y, w, h, c1, c2, lv) => K.rect(x, y, w, h, blend(c1, c2, lv));
+  K.vgrad = (x, y, w, h, c1, c2, n) => {
+    n = n || 8;
+    for (let i = 0; i < n; i++) { const y0 = y + i * h / n, y1 = y + (i + 1) * h / n; K.blend(x, y0, w, y1 - y0, c1, c2, i / (n - 1)); }
+  };
+  K.line = (x0, y0, x1, y1, col, th) => {
+    x0 = R(x0); y0 = R(y0); x1 = R(x1); y1 = R(y1); th = th || 1;
+    c.fillStyle = col;
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let guard = 0; guard < 8000; guard++) {
+      c.fillRect(x0, y0, th, th);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  };
+  K.disc = (cx, cy, r, col) => {
+    c.fillStyle = col; cx = R(cx); cy = R(cy); r = Math.max(0, R(r));
+    for (let dy = -r; dy <= r; dy++) { const dx = Math.floor(Math.sqrt(r * r - dy * dy) + 0.4); c.fillRect(cx - dx, cy + dy, dx * 2 + 1, 1); }
+  };
+  K.ell = (cx, cy, rx, ry, col) => {
+    c.fillStyle = col; cx = R(cx); cy = R(cy); rx = Math.max(0, R(rx)); ry = Math.max(0, R(ry));
+    for (let dy = -ry; dy <= ry; dy++) { const dx = ry ? Math.floor(rx * Math.sqrt(1 - (dy * dy) / (ry * ry)) + 0.4) : rx; c.fillRect(cx - dx, cy + dy, dx * 2 + 1, 1); }
+  };
+  K.ring = (cx, cy, r, col, from, to, step) => {
+    c.fillStyle = col; from = from || 0; to = to === undefined ? TAU : to;
+    const n = Math.max(12, Math.round(r * 7 * Math.abs(to - from) / TAU) + 8);
+    let lx = null, ly = null;
+    for (let i = 0; i <= n; i++) {
+      if (step && i % step) continue;
+      const a = from + (to - from) * i / n, x = R(cx + Math.cos(a) * r), y = R(cy + Math.sin(a) * r);
+      if (x !== lx || y !== ly) { c.fillRect(x, y, 1, 1); lx = x; ly = y; }
+    }
+  };
+  // A solid arc `thick` pixels wide, drawn ring by ring so no gap shows between them.
+  K.band = (cx, cy, r, thick, col, from, to) => { for (let d = 0; d < thick; d++) K.ring(cx, cy, r - d, col, from, to); };
+  K.poly = (pts, col) => {
+    c.fillStyle = col; c.beginPath();
+    pts.forEach(([x, y], i) => { if (i) c.lineTo(x, y); else c.moveTo(x, y); });
+    c.closePath(); c.fill();
+  };
+  K.clip = (x, y, w, h) => { c.save(); c.beginPath(); c.rect(R(x), R(y), R(x + w) - R(x), R(y + h) - R(y)); c.clip(); };
+  K.unclip = () => c.restore();
+  K.rig = (name, pose, frame, x, y, size, pal, opts) => drawRig(c, name, pose, frame, x, y, size, pal, opts);
+  K.textW = (s, sc) => { sc = sc || 1; return String(s).length * 4 * sc - sc; };
+  K.text = (s, x, y, col, sc) => {
+    const f = sc || 1, x0 = R(x), y0 = R(y);
+    c.fillStyle = col; s = String(s).toUpperCase();
+    for (let k = 0; k < s.length; k++) {
+      const g = FONT[s[k]] || FONT['?'];
+      for (let b = 0; b < 15; b++) if (g[b] === '1') c.fillRect(x0 + (b % 3) * f + k * 4 * f, y0 + Math.floor(b / 3) * f, f, f);
+    }
+  };
+  K.textOut = (s, x, y, col, out, sc) => { sc = sc || 1; AROUND.forEach(([dx, dy]) => K.text(s, x + dx * sc, y + dy * sc, out, sc)); K.text(s, x, y, col, sc); };
+  K.jpW = (s, size, sc) => jpBitmap(s, size || 12).w * (sc || 1);
+  K.jp = (s, x, y, col, size, sc) => {
+    const b = jpBitmap(s, size || 12), x0 = R(x), y0 = R(y);
+    sc = sc || 1; c.fillStyle = col;
+    for (let r = 0; r < b.h; r++) {
+      let run = -1;
+      for (let i = 0; i <= b.w; i++) {
+        const on = i < b.w && b.bits[r * b.w + i];
+        if (on && run < 0) run = i;
+        if (!on && run >= 0) { c.fillRect(x0 + run * sc, y0 + r * sc, (i - run) * sc, sc); run = -1; }
+      }
+    }
+  };
+  K.jpOut = (s, x, y, col, out, size, sc) => {
+    sc = sc || 1;
+    AROUND.forEach(([dx, dy]) => K.jp(s, x + dx * sc, y + dy * sc, out, size, sc));
+    K.jp(s, x, y, col, size, sc);
+  };
+  K.fitJp = (s, maxW, size) => { while (s.length > 2 && K.jpW(s, size) > maxW) s = s.slice(0, -2) + '…'; return s; };
+  // Ballpoint capitals: the pixel font leaning right, a letter now and then off the line; kana and accents go
+  // through the system font instead.
+  K.hand = (s, x, y, col, sc, maxW) => {
+    sc = sc || 1; maxW = maxW === undefined ? Infinity : maxW; s = String(s).toUpperCase();
+    if (/[^\x20-\x7e]/.test(s)) { K.jp(K.fitJp(s, maxW, 5 * sc + 4), x, y - 2, col, 5 * sc + 4); return; }
+    const n = Math.max(1, Math.floor((maxW + sc) / (4 * sc)));
+    if (s.length > n) s = s.slice(0, Math.max(1, n - 1)) + '.';
+    for (let k = 0; k < s.length; k++) {
+      const g = FONT[s[k]] || FONT['?'], j = hash(s + k), dy = j < 0.22 ? -1 : j > 0.85 ? 1 : 0;
+      for (let b = 0; b < 15; b++) {
+        if (g[b] !== '1') continue;
+        const row = Math.floor(b / 3), lean = Math.round((4 - row) * 0.3 * sc);
+        K.rect(x + k * 4 * sc + (b % 3) * sc + lean, y + row * sc + dy, sc, sc, col);
+      }
+    }
+  };
+  return K;
+}
+
+// ------------------------------------------------------------------ characters
+// Characters are shapes in a unit box (feet at y = 1, x centred on 0), rasterised at the scene's density: a finer
+// grid gives them more pixels and more detail (glasses, buttons, laces) instead of shrinking them. Light comes from
+// the top left, a one-pixel dark outline closes the silhouette, and each frame is cached once drawn.
+// Part colour index per kind; an optional number after the colour is the size in pixels below which it is skipped.
+const PART_COLOUR = { cap: 6, ell: 5, rect: 5, tri: 7, dot: 3 };
+const rigCache = new Map();
+function flipPart(pt) {
+  const q = pt.slice();
+  if (q[0] === 'cap') { q[1] = -q[1]; q[3] = -q[3]; }
+  else if (q[0] === 'ell' || q[0] === 'dot') q[1] = -q[1];
+  else if (q[0] === 'rect') q[1] = -(q[1] + q[3]);
+  else if (q[0] === 'tri') { q[1] = -q[1]; q[3] = -q[3]; q[5] = -q[5]; }
+  return q;
+}
+function scanTri(c, P) {
+  const y0 = Math.round(Math.min(P[0][1], P[1][1], P[2][1])), y1 = Math.round(Math.max(P[0][1], P[1][1], P[2][1]));
+  for (let y = y0; y <= y1; y++) {
+    const yy = y + 0.5, xs = [];
+    for (let e = 0; e < 3; e++) {
+      const a = P[e], b = P[(e + 1) % 3];
+      if ((a[1] <= yy && b[1] > yy) || (b[1] <= yy && a[1] > yy)) xs.push(a[0] + (yy - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+    }
+    if (xs.length >= 2) { const l = Math.round(Math.min(xs[0], xs[1])), r = Math.round(Math.max(xs[0], xs[1])); if (r > l) c.fillRect(l, y, r - l, 1); }
+  }
+}
+function rasterRig(parts, S, pal) {
+  let x0 = 0, y0 = 1, x1 = 0, y1 = 1;
+  const grow = (x, y, r) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
+  parts.forEach((pt) => {
+    if (pt[0] === 'cap') { grow(pt[1], pt[2], pt[5]); grow(pt[3], pt[4], pt[5]); }
+    else if (pt[0] === 'ell') grow(pt[1], pt[2], Math.max(pt[3], pt[4]));
+    else if (pt[0] === 'rect') { grow(pt[1], pt[2], 0); grow(pt[1] + pt[3], pt[2] + pt[4], 0); }
+    else if (pt[0] === 'tri') { grow(pt[1], pt[2], 0); grow(pt[3], pt[4], 0); grow(pt[5], pt[6], 0); }
+    else grow(pt[1], pt[2], 0.03);
+  });
+  const pad = 3, W = Math.ceil((x1 - x0) * S) + pad * 2 + 1, H = Math.ceil((y1 - y0) * S) + pad * 2 + 1;
+  const cv = newCanvas(W, H);
+  const c = cv.getContext('2d'), X = (x) => (x - x0) * S + pad, Y = (y) => (y - y0) * S + pad;
+  const disc = (cx, cy, r) => {
+    r = Math.max(0.5, r);
+    for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) {
+      const dx = Math.sqrt(Math.max(0, r * r - dy * dy)), l = Math.round(cx - dx), rr = Math.round(cx + dx);
+      if (rr >= l && dx > 0) c.fillRect(l, Math.round(cy + dy), rr - l + 1, 1);
+    }
+  };
+  parts.forEach((pt) => {
+    // '_hole' punches through what is already drawn (a ring buoy's centre).
+    const ci = PART_COLOUR[pt[0]], hole = pt[ci] === '_hole', col = hole ? '#000000' : pal[pt[ci]], min = pt[ci + 1] || 0;
+    if (!col || S < min) return;
+    c.fillStyle = col;
+    c.globalCompositeOperation = hole ? 'destination-out' : 'source-over';
+    if (pt[0] === 'cap') {
+      const ax = X(pt[1]), ay = Y(pt[2]), bx = X(pt[3]), by = Y(pt[4]), n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 2));
+      for (let i = 0; i <= n; i++) disc(ax + (bx - ax) * i / n, ay + (by - ay) * i / n, pt[5] * S);
+    } else if (pt[0] === 'ell') {
+      const cx = X(pt[1]), cy = Y(pt[2]), rx = Math.max(0.5, pt[3] * S), ry = Math.max(0.5, pt[4] * S);
+      for (let dy = -Math.ceil(ry); dy <= Math.ceil(ry); dy++) {
+        const f = 1 - (dy * dy) / (ry * ry);
+        if (f < 0) continue;
+        const dx = rx * Math.sqrt(f), l = Math.round(cx - dx), r = Math.round(cx + dx);
+        c.fillRect(l, Math.round(cy + dy), Math.max(1, r - l + 1), 1);
+      }
+    } else if (pt[0] === 'rect') {
+      const l = Math.round(X(pt[1])), tp = Math.round(Y(pt[2]));
+      c.fillRect(l, tp, Math.max(1, Math.round(X(pt[1] + pt[3])) - l), Math.max(1, Math.round(Y(pt[2] + pt[4])) - tp));
+    } else if (pt[0] === 'tri') scanTri(c, [[X(pt[1]), Y(pt[2])], [X(pt[3]), Y(pt[4])], [X(pt[5]), Y(pt[6])]]);
+    else { const sz = Math.max(1, Math.round(S / 26)); c.fillRect(Math.round(X(pt[1])), Math.round(Y(pt[2])), sz, sz); }
+  });
+  c.globalCompositeOperation = 'source-over';
+  // Cel shading from the top left (only once there is room for it), then the outline.
+  const img = c.getImageData(0, 0, W, H), d = img.data, src = new Uint8ClampedArray(d), e = Math.max(1, Math.round(S / 22)), shade = S >= 12;
+  const op = (x, y) => x >= 0 && y >= 0 && x < W && y < H && src[(y * W + x) * 4 + 3] > 0;
+  const tint = (i, f) => { d[i] = Math.min(255, d[i] * f); d[i + 1] = Math.min(255, d[i + 1] * f); d[i + 2] = Math.min(255, d[i + 2] * f); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (src[i + 3]) { if (shade && !op(x + e, y + e)) tint(i, 0.74); else if (shade && !op(x - 1, y - 1)) tint(i, 1.18); }
+    else if (op(x - 1, y) || op(x + 1, y) || op(x, y - 1) || op(x, y + 1)) { d[i] = 22; d[i + 1] = 18; d[i + 2] = 30; d[i + 3] = 255; }
+  }
+  c.putImageData(img, 0, 0);
+  return { cv, ax: X(0), ay: Y(1) };
+}
+// A cached frame for a rig at a size; the fading copy drops every other pixel, like the old checker sprites.
+function getRig(name, pose, frame, S, pal, flip, checker) {
+  S = Math.max(4, Math.round(S));
+  const key = name + '|' + pose + '|' + frame + '|' + S + '|' + (flip ? 1 : 0) + (checker ? 1 : 0) + '|' + JSON.stringify(pal);
+  let r = rigCache.get(key);
+  if (r) return r;
+  if (rigCache.size > 600) rigCache.clear();
+  let parts = RIGS[name](pose, frame, pal);
+  if (flip) parts = parts.map(flipPart);
+  r = rasterRig(parts, S, pal);
+  if (checker) {
+    const g = r.cv.getContext('2d');
+    for (let y = 0; y < r.cv.height; y++) for (let x = y & 1; x < r.cv.width; x += 2) g.clearRect(x, y, 1, 1);
+  }
+  rigCache.set(key, r);
+  return r;
+}
+// Draws a rig with its anchor (x centre, y at the feet) on the given grid point; `size` is its height in grid pixels.
+function drawRig(c, name, pose, frame, x, y, size, pal, opts) {
+  opts = opts || {};
+  const r = getRig(name, pose, frame, size, pal, opts.flip, opts.checker);
+  c.drawImage(r.cv, Math.round(x - r.ax), Math.round(y - r.ay));
+}
+
+// A surfboard under the surfer's pose, when the palette has one.
+const BOARD = {
+  ride: [['ell', 0, 1, 0.52, 0.045, 'board'], ['rect', -0.42, 0.993, 0.84, 0.014, 'stripe', 20], ['tri', -0.36, 1.03, -0.26, 1.03, -0.36, 1.1, 'board', 16]],
+  paddle: [['ell', 0.08, 0.95, 0.6, 0.045, 'board'], ['rect', -0.45, 0.943, 0.98, 0.014, 'stripe', 20]],
+  sit: [['ell', 0, 0.75, 0.55, 0.045, 'board'], ['rect', -0.45, 0.743, 0.9, 0.014, 'stripe', 20]],
+  wipe: [['cap', 0.32, 0.98, 0.46, 0.42, 0.05, 'board'], ['cap', 0.32, 0.96, 0.46, 0.44, 0.012, 'stripe', 20]]
+};
+function surferBody(pose, f) {
+    if (pose === 'paddle') {
+      const a = f * 1.2;
+      return [
+        ['cap', 0.22, 0.86, 0.62, 0.9, 0.05, 'suit'], ['ell', 0.64, 0.9, 0.05, 0.03, 'skin'],
+        ['cap', -0.22, 0.84, 0.24, 0.86, 0.1, 'suit'],
+        ['cap', -0.14, 0.82, -0.14 + Math.cos(a) * 0.26, 0.86 + Math.abs(Math.sin(a)) * 0.16, 0.04, 'arm'],
+        ['ell', -0.36, 0.76, 0.09, 0.09, 'skin'], ['ell', -0.33, 0.7, 0.1, 0.05, 'hair'], ['dot', -0.42, 0.76, 'mouth', 20]
+      ];
+    }
+    if (pose === 'sit') {
+      return [
+        ['cap', 0.04, 0.72, 0.14, 0.97, 0.05, 'suit'], ['cap', -0.04, 0.72, -0.12, 0.97, 0.05, 'suit'],
+        ['cap', 0, 0.44, 0, 0.72, 0.11, 'suit'],
+        ['cap', 0.08, 0.48, 0.18, 0.7, 0.04, 'arm'], ['cap', -0.08, 0.48, -0.16, 0.7, 0.04, 'arm'],
+        ['cap', 0, 0.36, 0, 0.42, 0.04, 'skin'], ['ell', 0, 0.27, 0.09, 0.1, 'skin'], ['ell', 0.01, 0.2, 0.095, 0.06, 'hair'],
+        ['rect', -0.08, 0.255, 0.16, 0.03, 'glasses', 22], ['dot', 0, 0.33, 'mouth', 30]
+      ];
+    }
+    if (pose === 'wipe') {
+      return [['cap', -0.05, 1, 0.06, 0.66, 0.05, 'suit'], ['cap', 0.08, 1, 0.24, 0.7, 0.05, 'suit'],
+        ['ell', 0.07, 0.63, 0.05, 0.035, 'skin'], ['ell', 0.25, 0.67, 0.05, 0.035, 'skin']];
+    }
+    const b = (f % 2) * 0.02;
+    return [
+      ['cap', 0.1, 0.58, 0.2, 0.76, 0.06, 'suit'], ['cap', 0.2, 0.76, 0.17, 0.96, 0.052, 'suit'],
+      ['cap', -0.06, 0.58, -0.2, 0.74, 0.06, 'suit'], ['cap', -0.2, 0.74, -0.22, 0.96, 0.052, 'suit'],
+      ['ell', 0.17, 0.975, 0.075, 0.028, 'skin'], ['ell', -0.24, 0.975, 0.075, 0.028, 'skin'],
+      ['cap', 0.02, 0.37, 0.04, 0.58, 0.1, 'suit'], ['rect', -0.03, 0.47, 0.11, 0.015, 'trim', 34],
+      ['cap', 0.08, 0.39, 0.34, 0.31 + b, 0.036, 'arm'], ['cap', -0.04, 0.41, -0.35, 0.47 - b, 0.036, 'arm'],
+      ['ell', 0.36, 0.3 + b, 0.036, 0.036, 'skin'], ['ell', -0.37, 0.48 - b, 0.036, 0.036, 'skin'],
+      ['cap', 0, 0.3, 0.01, 0.35, 0.035, 'skin'],
+      ['ell', -0.01, 0.2, 0.088, 0.1, 'skin'], ['ell', 0.01, 0.135, 0.092, 0.058, 'hair'],
+      ['rect', -0.1, 0.18, 0.1, 0.028, 'glasses', 22], ['dot', -0.06, 0.255, 'mouth', 30]
+    ];
+}
+
+const RIGS = {
+  surfer(pose, f, pal) { return (pal.board ? BOARD[pose] || [] : []).concat(surferBody(pose, f)); },
+  singer(pose, f) {
+    const open = pose === 'open', snap = f % 2;
+    return [
+      ['cap', -0.07, 0.62, -0.075, 0.93, 0.048, 'pants'], ['cap', 0.07, 0.62, 0.075, 0.93, 0.048, 'pants'],
+      ['ell', -0.1, 0.965, 0.075, 0.032, 'shoe'], ['ell', 0.1, 0.965, 0.075, 0.032, 'shoe'],
+      ['rect', -0.155, 0.3, 0.31, 0.36, 'jacket'], ['tri', -0.07, 0.3, 0.07, 0.3, 0, 0.46, 'shirt'],
+      ['rect', -0.04, 0.305, 0.08, 0.03, 'tie', 20], ['dot', 0, 0.52, 'button', 26], ['dot', 0, 0.6, 'button', 26],
+      snap ? ['cap', -0.15, 0.33, -0.22, 0.58, 0.042, 'jacket'] : ['cap', -0.15, 0.33, -0.25, 0.44, 0.042, 'jacket'],
+      snap ? ['cap', 0.15, 0.33, 0.25, 0.44, 0.042, 'jacket'] : ['cap', 0.15, 0.33, 0.22, 0.58, 0.042, 'jacket'],
+      snap ? ['ell', -0.225, 0.6, 0.04, 0.04, 'skin'] : ['ell', -0.26, 0.4, 0.04, 0.04, 'skin'],
+      snap ? ['ell', 0.26, 0.4, 0.04, 0.04, 'skin'] : ['ell', 0.225, 0.6, 0.04, 0.04, 'skin'],
+      ['cap', 0, 0.255, 0, 0.31, 0.04, 'skin'], ['ell', 0, 0.17, 0.1, 0.115, 'skin'],
+      ['ell', 0.01, 0.075, 0.11, 0.055, 'hair'], ['ell', 0.06, 0.05, 0.065, 0.04, 'hair'],
+      ['dot', -0.04, 0.16, 'eye', 18], ['dot', 0.035, 0.16, 'eye', 18],
+      ['ell', 0, 0.225, 0.03, open ? 0.03 : 0.008, 'mouth']
+    ];
+  },
+  coat(pose) {
+    const gift = pose === 'gift';
+    return [
+      ['cap', -0.06, 0.72, -0.07, 0.94, 0.045, 'pants'], ['cap', 0.06, 0.72, 0.07, 0.94, 0.045, 'pants'],
+      ['ell', -0.09, 0.965, 0.07, 0.03, 'shoe'], ['ell', 0.09, 0.965, 0.07, 0.03, 'shoe'],
+      ['tri', -0.21, 0.8, 0.21, 0.8, 0, 0.36, 'coat'], ['rect', -0.15, 0.3, 0.3, 0.44, 'coat'],
+      ['dot', 0.03, 0.45, 'button', 24], ['dot', 0.03, 0.55, 'button', 24], ['dot', 0.03, 0.65, 'button', 24],
+      ['cap', -0.15, 0.33, -0.12, 0.55, 0.045, 'coat'], ['cap', 0.15, 0.33, 0.06, 0.53, 0.045, 'coat'],
+      gift ? ['rect', -0.22, 0.47, 0.2, 0.15, 'gift'] : ['ell', -0.12, 0.57, 0.04, 0.04, 'skin'],
+      gift ? ['rect', -0.13, 0.47, 0.025, 0.15, 'ribbon', 16] : ['ell', 0.06, 0.55, 0.04, 0.04, 'skin'],
+      gift ? ['rect', -0.22, 0.53, 0.2, 0.025, 'ribbon', 16] : ['dot', 0, 0.5, 'none'],
+      ['rect', -0.12, 0.26, 0.24, 0.07, 'scarf'], ['rect', 0.05, 0.3, 0.05, 0.16, 'scarf'],
+      ['ell', 0, 0.17, 0.095, 0.11, 'skin'], ['ell', 0, 0.09, 0.105, 0.065, 'hat'], ['ell', 0, 0.025, 0.035, 0.03, 'pom', 18],
+      ['dot', -0.035, 0.17, 'eye', 18], ['dot', 0.035, 0.17, 'eye', 18], ['dot', 0, 0.22, 'mouth', 26]
+    ];
+  },
+  // The guitar is a little surfboard: board, stripe, then the neck toward the fretting hand.
+  guitarist(pose, f) {
+    const solo = pose === 'solo', strum = f % 2, C = [0.06, 0.55];
+    const dir = solo ? [-0.85, -0.53] : [-0.98, -0.2], at = (d) => [C[0] + dir[0] * d, C[1] + dir[1] * d];
+    const b0 = at(-0.16), b1 = at(0.07), n0 = at(0.07), n1 = at(0.46), hd = at(0.5), fret = at(0.36);
+    return [
+      ['cap', -0.06, 0.6, -0.16, 0.95, 0.05, 'suit'], ['cap', 0.06, 0.6, 0.15, 0.95, 0.05, 'suit'],
+      ['ell', -0.19, 0.975, 0.08, 0.03, 'shoe'], ['ell', 0.18, 0.975, 0.08, 0.03, 'shoe'],
+      ['cap', 0, solo ? 0.36 : 0.34, 0.01, 0.6, 0.11, 'suit'], ['tri', -0.05, 0.33, 0.05, 0.33, 0, 0.42, 'shirt'],
+      ['rect', -0.02, 0.33, 0.04, 0.03, 'tie', 18],
+      ['cap', b0[0], b0[1], b1[0], b1[1], 0.08, 'board'], ['cap', b0[0], b0[1], b1[0], b1[1], 0.018, 'stripe', 14],
+      ['cap', n0[0], n0[1], n1[0], n1[1], 0.022, 'neck'], ['ell', hd[0], hd[1], 0.035, 0.03, 'neck'],
+      ['cap', -0.08, 0.37, fret[0], fret[1], 0.04, 'suit'], ['ell', fret[0], fret[1], 0.04, 0.04, 'skin'],
+      ['cap', 0.09, 0.38, 0.14, strum ? 0.48 : 0.56, 0.04, 'suit'], ['ell', 0.13, strum ? 0.5 : 0.58, 0.04, 0.04, 'skin'],
+      ['cap', 0, 0.28, 0.005, 0.34, 0.04, 'skin'],
+      ['ell', 0, solo ? 0.19 : 0.2, 0.09, 0.1, 'skin'], ['ell', 0.01, solo ? 0.12 : 0.13, 0.1, 0.06, 'hair'],
+      ['rect', -0.08, solo ? 0.175 : 0.185, 0.16, 0.03, 'glasses', 16], ['dot', 0, solo ? 0.25 : 0.26, 'mouth', 28]
+    ];
+  },
+  diver(pose, f) {
+    if (pose === 'hang') {
+      return [
+        ['cap', -0.05, 0.62, -0.06, 0.95, 0.05, 'suit'], ['cap', 0.05, 0.62, 0.06, 0.95, 0.05, 'suit'],
+        ['cap', 0, 0.35, 0, 0.62, 0.11, 'suit'],
+        ['cap', -0.08, 0.37, -0.16, 0.05, 0.04, 'suit2'], ['cap', 0.08, 0.37, 0.16, 0.05, 0.04, 'suit2'],
+        ['ell', 0, 0.24, 0.09, 0.1, 'helmet'], ['rect', -0.07, 0.24, 0.14, 0.035, 'goggles', 16]
+      ];
+    }
+    const s = (f % 2) * 0.02;
+    return [
+      ['cap', -0.05, 0.6, -0.24, 0.9 + s, 0.055, 'suit'], ['cap', 0.05, 0.6, 0.24, 0.9 - s, 0.055, 'suit'],
+      ['ell', -0.25, 0.94 + s, 0.05, 0.035, 'boot'], ['ell', 0.25, 0.94 - s, 0.05, 0.035, 'boot'],
+      ['cap', 0, 0.36, 0, 0.62, 0.115, 'suit'], ['rect', -0.07, 0.4, 0.14, 0.2, 'rig', 20],
+      ['cap', -0.08, 0.4, -0.34, 0.22 - s, 0.045, 'suit2'], ['cap', 0.08, 0.4, 0.34, 0.22 + s, 0.045, 'suit2'],
+      ['ell', -0.36, 0.2 - s, 0.045, 0.045, 'glove'], ['ell', 0.36, 0.2 + s, 0.045, 0.045, 'glove'],
+      ['ell', 0, 0.25, 0.09, 0.1, 'helmet'], ['rect', -0.07, 0.25, 0.14, 0.035, 'goggles', 16]
+    ];
+  },
+  goblin(pose, f) {
+    const fat = pose.indexOf('fat') === 0, look = pose.indexOf('look') > 0, bw = fat ? 0.5 : 0.36, chomp = f % 2;
+    return [
+      ['ell', -0.16, 0.95, 0.11, 0.05, 'dark'], ['ell', 0.16, 0.95, 0.11, 0.05, 'dark'],
+      ['tri', -bw * 0.7, 0.45, -bw - 0.18, 0.12, -bw * 0.3, 0.38, 'body'], ['tri', bw * 0.7, 0.45, bw + 0.18, 0.12, bw * 0.3, 0.38, 'body'],
+      ['ell', 0, 0.62, bw, 0.33, 'body'],
+      ['ell', -0.13, 0.52, 0.085, 0.085, 'eye'], ['ell', 0.13, 0.52, 0.085, 0.085, 'eye'],
+      ['ell', look ? -0.13 : -0.1, 0.53, 0.035, 0.04, 'pupil'], ['ell', look ? 0.13 : 0.16, 0.53, 0.035, 0.04, 'pupil'],
+      ['ell', 0, 0.74, 0.15, chomp ? 0.09 : 0.025, 'mouth'],
+      ['dot', -0.06, 0.68, 'tooth', 16], ['dot', 0.05, 0.68, 'tooth', 16],
+      ['ell', -bw * 0.75, 0.66, 0.06, 0.04, 'blush', 22], ['ell', bw * 0.75, 0.66, 0.06, 0.04, 'blush', 22]
+    ];
+  },
+  // Seen from above: eight panels around the tip.
+  umbrella() {
+    const parts = [], pt = (k) => [Math.cos(k * Math.PI / 4) * 0.5, 0.5 + Math.sin(k * Math.PI / 4) * 0.5];
+    for (let k = 0; k < 8; k++) { const a = pt(k), b = pt(k + 1); parts.push(['tri', 0, 0.5, a[0], a[1], b[0], b[1], k % 2 ? 'b' : 'a']); }
+    parts.push(['ell', 0, 0.5, 0.07, 0.07, 'tip', 8]);
+    return parts;
+  },
+  can() {
+    return [
+      ['rect', -0.22, 0.1, 0.44, 0.86, 'body'], ['ell', 0, 0.96, 0.22, 0.04, 'body'], ['ell', 0, 0.1, 0.22, 0.07, 'lid'],
+      ['rect', -0.22, 0.42, 0.44, 0.18, 'label'], ['rect', -0.14, 0.18, 0.06, 0.74, 'shine', 14], ['dot', 0.05, 0.08, 'tab', 18]
+    ];
+  },
+  buoy() {
+    const parts = [['ell', 0, 0.5, 0.5, 0.5, 'a']];
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2 + Math.PI / 4, d = 0.36;
+      parts.push(['tri', 0, 0.5, Math.cos(a - d) * 0.5, 0.5 + Math.sin(a - d) * 0.5, Math.cos(a + d) * 0.5, 0.5 + Math.sin(a + d) * 0.5, 'b']);
+    }
+    parts.push(['ell', 0, 0.5, 0.24, 0.24, '_hole']);
+    return parts;
+  },
+  chair() {
+    const parts = [];
+    for (let k = 0; k < 6; k++) parts.push(['rect', -0.5 + k / 6, 0, 1 / 6 + 0.002, 0.68, k % 2 ? 'b' : 'a']);
+    parts.push(['rect', -0.53, 0.66, 1.06, 0.08, 'wood'], ['rect', -0.5, 0.74, 0.08, 0.26, 'wood'], ['rect', 0.42, 0.74, 0.08, 0.26, 'wood'],
+      ['rect', -0.53, -0.03, 1.06, 0.05, 'wood', 14]);
+    return parts;
+  },
+  note() {
+    return [['ell', -0.14, 0.86, 0.17, 0.12, 'ink'], ['rect', 0, 0.12, 0.07, 0.74, 'ink'], ['tri', 0.02, 0.1, 0.36, 0.44, 0.07, 0.36, 'ink']];
+  },
+  heart() {
+    return [['ell', -0.21, 0.32, 0.22, 0.22, 'ink'], ['ell', 0.21, 0.32, 0.22, 0.22, 'ink'], ['tri', -0.42, 0.4, 0.42, 0.4, 0, 0.98, 'ink'],
+      ['ell', -0.25, 0.26, 0.07, 0.05, 'shine', 12]];
+  },
+  // A high-wing jump plane, nose to the right; the propeller blurs between two frames.
+  plane(pose, f) {
+    const parts = [
+      ['tri', -0.98, 0.62, -0.66, 0.64, -1, 0.3, 'body'], ['rect', -1.02, 0.6, 0.3, 0.05, 'belly', 12],
+      ['ell', 0.02, 0.66, 0.92, 0.14, 'body'], ['rect', -0.88, 0.58, 1.6, 0.16, 'body'],
+      ['rect', -0.88, 0.72, 1.7, 0.06, 'belly'], ['rect', -0.86, 0.66, 1.66, 0.025, 'stripe', 14],
+      ['ell', 0.66, 0.6, 0.14, 0.06, 'glass'], ['rect', -0.22, 0.6, 0.14, 0.13, 'door'],
+      ['rect', -0.36, 0.5, 0.82, 0.05, 'wing'], ['cap', -0.02, 0.55, 0.12, 0.68, 0.012, 'belly', 16],
+      ['cap', -0.05, 0.78, -0.1, 0.92, 0.02, 'belly', 14], ['ell', -0.1, 0.93, 0.05, 0.05, 'tyre', 10],
+      ['cap', 0.55, 0.78, 0.58, 0.92, 0.02, 'belly', 14], ['ell', 0.58, 0.93, 0.05, 0.05, 'tyre', 10],
+      ['rect', 0.93, f % 2 ? 0.46 : 0.6, 0.04, f % 2 ? 0.42 : 0.14, 'prop'], ['ell', 0.95, 0.67, 0.04, 0.05, 'belly']
+    ];
+    for (let k = 0; k < 4; k++) parts.push(['rect', 0.04 + k * 0.13, 0.61, 0.07, 0.05, 'glass', 10]);
+    return parts;
+  },
+  car() {
+    return [
+      ['rect', -1.55, 0.35, 3.1, 0.42, 'body'],
+      ['tri', -0.95, 0.36, 0.75, 0.36, -0.55, 0, 'body'], ['rect', -0.55, 0, 1, 0.36, 'body'], ['tri', 0.45, 0, 0.45, 0.36, 1.05, 0.36, 'body'],
+      ['tri', -0.75, 0.33, -0.1, 0.33, -0.45, 0.06, 'glass'], ['rect', -0.45, 0.06, 0.35, 0.27, 'glass'],
+      ['rect', 0, 0.06, 0.42, 0.27, 'glass'], ['tri', 0.42, 0.06, 0.42, 0.33, 0.85, 0.33, 'glass'],
+      ['rect', -1.5, 0.55, 3, 0.06, 'stripe'], ['rect', -1.55, 0.72, 3.1, 0.05, 'trim', 14],
+      ['ell', -0.95, 0.73, 0.27, 0.27, 'tyre'], ['ell', 0.95, 0.73, 0.27, 0.27, 'tyre'],
+      ['ell', -0.95, 0.73, 0.12, 0.12, 'hub'], ['ell', 0.95, 0.73, 0.12, 0.12, 'hub'],
+      ['rect', 1.47, 0.42, 0.1, 0.12, 'head'], ['rect', -1.58, 0.42, 0.1, 0.12, 'tail'],
+      ['rect', -0.05, 0.4, 0.14, 0.03, 'trim', 18]
+    ];
+  }
+};
+const carPal = (p, blink) => ({ body: p.red, glass: mix(p.sky2, '#ffffff', 0.45), stripe: '#ffffff', tyre: '#141418', hub: '#c9ced6',
+  head: blink ? '#ffa31a' : '#fff3a8', tail: blink ? '#ffa31a' : '#ff3030', trim: mix(p.red, '#000000', 0.35) });
+
+// A retro sun on the pixel grid: a disc whose lower half is sliced by bands of the sky behind it.
+function pxSun(K, x, y, r, p, sliced) {
+  K.disc(x, y, r + 3, blend(null, p.sun, 0.25));
+  K.disc(x, y, r, p.sun);
+  if (sliced) for (let yy = y + 2; yy <= y + r; yy += 3) K.rect(x - r - 1, yy, r * 2 + 3, Math.max(1, Math.round((yy - y) / r * 2)), p.sky2);
+}
+
+// ------------------------------------------------------------------ screen
+// VHS layer, kept calm for all-day viewing: soft scanlines, a faint ghost image, and a slow tracking band that rolls
+// down about every twenty seconds.
+function vhs(ctx, w, h, t) {
+  const cv = ctx.canvas, dpr = cv.width / w;
+  ctx.save();
+  ctx.globalAlpha = 0.08; ctx.globalCompositeOperation = 'screen';
+  ctx.drawImage(cv, 0, 0, cv.width, cv.height, 1.5, 0, w, h);
+  ctx.restore();
+  ctx.fillStyle = 'rgba(0,0,0,0.1)';
+  for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+  const cyc = (t * 0.05 + w * 0.0007) % 1;
+  if (cyc < 0.12) {
+    const y = Math.max(0, cyc / 0.12 * (h + 10) - 10), bh = Math.min(6, h - y);
+    if (bh > 1) {
+      ctx.drawImage(cv, 0, y * dpr, cv.width, bh * dpr, 2, y, w, bh);
+      ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(0, y, w, bh);
+    }
+  }
+}
+// One grid pixel is 1.5 CSS px (density C): a bigger widget gets more pixels, never bigger ones. The scene draws on
+// that grid with the day's palette, then the grid is blown up without smoothing and the VHS layer goes on top.
+const GRID_CSS_PX = 1.5;
+function pixScreen(canvas, render) {
+  const S = CK.surface(canvas), low = newCanvas(), K = kit(low.getContext('2d'));
+  return (dt, t) => {
+    S.fit();
+    const pd = Math.max(1, Math.round(GRID_CSS_PX * S.dpr));
+    const lw = Math.max(16, Math.ceil(S.w * S.dpr / pd)), lh = Math.max(10, Math.ceil(S.h * S.dpr / pd));
+    if (low.width !== lw || low.height !== lh) { low.width = lw; low.height = lh; }
+    K.w = lw; K.h = lh;
+    K.c.clearRect(0, 0, lw, lh);
+    render(K, lw, lh, dt, t, dayPalette());
+    const ctx = S.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(low, 0, 0, lw * pd, lh * pd);
+    ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+    vhs(ctx, S.w, S.h, t);
+  };
+}
+
+// city-pop-music — what the Mac is playing, for both radios (MIT, j0j0).
+// The track comes from MOLTamp's music.nowPlaying when it answers, otherwise from the City Pop music bridge
+// (bridge/music_bridge.py): a small program beside MOLTamp that reads Spotify or Apple Music and posts a "NowPlaying"
+// event through MOLTamp's hook script, so it lands in the event store with the Claude Code events. Whichever gives the
+// track also takes the buttons: music.* calls, or a command the bridge picks up from this widget's own settings.
+// The last status is written to the widget's settings too, so it can be read back from MOLTamp's config.
+const NowPlaying = (function () {
+  const str = (v) => (v === undefined || v === null ? '' : String(v));
+  const seconds = (v, ms) => { const n = Number(v); return isFinite(n) && n > 0 ? (ms ? n / 1000 : n) : 0; };
+  const settings = {};
+  let saved = '', source = '', bridge = null, loaded = null;
+  // The stored settings are read once before the first write, so a write never drops another key of this widget.
+  function load() {
+    if (!loaded) {
+      loaded = Promise.resolve().then(() => moltamp.settings.read()).then((cfg) => {
+        if (cfg && typeof cfg === 'object') Object.keys(cfg).forEach((k) => { if (!(k in settings)) settings[k] = cfg[k]; });
+      }).catch(() => { /* no settings in this host */ });
+    }
+    return loaded;
+  }
+  function save(patch) {
+    Object.assign(settings, patch);
+    load().then(() => moltamp.settings.write(settings)).catch(() => { /* no settings in this host */ });
+  }
+  function keep(o) {
+    const s = JSON.stringify(o);
+    if (s === saved) return;
+    saved = s;
+    save({ nowPlayingProbe: Object.assign({ at: new Date().toISOString() }, o) });
+  }
+
+  // The bridge's newest event, kept once it has left the store's ring buffer of 200 events.
+  CK.subscribe('event', 'events', (v) => {
+    const list = Array.isArray(v) ? v : v && typeof v === 'object' ? Object.keys(v).map((k) => v[k]) : [];
+    list.forEach((e) => {
+      const n = e && e.now_playing;
+      if (n && typeof n === 'object' && (!bridge || Number(n.sent_at) > bridge.sent_at)) bridge = Object.assign({}, n, { sent_at: Number(n.sent_at) || 0 });
+    });
+  });
+  // The bridge re-sends the track every 10 minutes: an older event, or a track that should have ended more than 15 s
+  // ago, means the bridge has stopped or missed a change.
+  function fromBridge() {
+    if (!bridge || !bridge.title) return null;
+    const age = (Date.now() - bridge.sent_at) / 1000;
+    if (age < -60 || age > 660) return null;
+    const playing = bridge.isPlaying === true, duration = seconds(bridge.duration);
+    const position = seconds(bridge.position) + (playing ? Math.max(0, age) : 0);
+    if (duration && position > duration + 15) return null;
+    return { title: str(bridge.title), artist: str(bridge.artist), duration, position: duration ? Math.min(duration, position) : position, playing };
+  }
+
+  function normalise(r) {
+    if (!r || typeof r !== 'object') return { np: null, status: 'none', detail: '', probe: { result: r === undefined ? 'undefined' : JSON.stringify(r) } };
+    // The documented shape is flat; a nested track object is accepted too.
+    const t = r.track && typeof r.track === 'object' ? Object.assign({}, r, r.track) : r;
+    const title = str(t.title || t.name || t.trackName);
+    if (!title) {
+      const keys = Object.keys(r).join(',');
+      return { np: null, status: 'shape', detail: keys, probe: { keys, sample: JSON.stringify(r).slice(0, 400) } };
+    }
+    // Durations above ten hours can only be milliseconds.
+    const ms = Number(t.duration) > 36000;
+    return { status: 'ok', detail: '', probe: { keys: Object.keys(r).join(',') }, np: { title, artist: str(t.artist || t.artists || t.albumArtist || t.artistName),
+      duration: seconds(t.duration, ms), position: seconds(t.position !== undefined ? t.position : t.elapsed, ms),
+      playing: t.isPlaying !== false && t.isPlaying !== 0 && t.state !== 'paused' } };
+  }
+  return {
+    read() {
+      return CK.call('music.nowPlaying').then(normalise, (e) => {
+        const detail = str(e && e.message || e).slice(0, 120);
+        return { np: null, status: 'error', detail, probe: { error: detail } };
+      }).then((res) => {
+        const b = res.np ? null : fromBridge();
+        source = res.np ? 'music' : b ? 'bridge' : '';
+        keep(Object.assign({ status: b ? 'bridge' : res.status }, b ? { player: str(bridge.player) } : res.probe));
+        return b ? { np: b, status: 'bridge', detail: '' } : res;
+      });
+    },
+    // 'playPause', 'next' or 'previous', on whichever source gives the track.
+    control(action) {
+      if (source === 'bridge') { save({ musicCommand: { action, at: Date.now() } }); return Promise.resolve(); }
+      return CK.call('music.' + action);
+    },
+    // The widget's own settings, shared with the status and the commands above so no write drops the others.
+    settings() { return load().then(() => settings); },
+    save,
+    // The line a radio shows instead of a track.
+    label(res) {
+      if (!res || res.status === 'none') return 'NO SIGNAL';
+      if (res.status === 'error') return 'ERR ' + res.detail;
+      if (res.status === 'shape') return '? ' + res.detail;
+      return '';
+    }
+  };
+})();
+
+// FM Tuner: the dial of a walnut hi-fi tuner playing whatever your Mac plays (Spotify, Apple Music…). Every track has
+// its own station on the dial: the needle sweeps to it when the track changes, the last tracks stay marked on the
+// dial, the RDS window scrolls the artist and the title, STEREO lights while it plays and TUNED once the needle is
+// on the station. Click the dial to play or pause, the knob for the next track.
+(function () {
+  'use strict';
+  document.getElementById('cy-label').hidden = true;
+  const canvas = document.getElementById('cy-canvas');
+  const g = prng(0.7), grain = Array.from({ length: 50 }, () => [g(), g(), g()]);
+  const stations = [];
+  let np = null, polledAt = 0, trackKey = '', station = 0, needle = 76, knob = 0, areas = [], hover = -1, meter = 0;
+
+  // The same station as the Autoradio widget gives the track: 76.0 to 89.9 MHz from the artist and the title.
+  const stationOf = (key) => (760 + Math.floor(hash(key) * 140)) / 10;
+  let res = null;
+  function read() {
+    NowPlaying.read().then((r) => {
+      res = r; np = r.np;
+      if (!np) return;
+      polledAt = performance.now();
+      const key = np.title + '|' + np.artist;
+      if (key !== trackKey) {
+        trackKey = key; station = stationOf(key);
+        if (!stations.some((s) => s.key === key)) { stations.push({ key, f: station, label: np.title }); if (stations.length > 6) stations.shift(); }
+      }
+    });
+  }
+  read();
+  CK.poll(1000, read);
+
+  // Left button only: right-click and ctrl-click belong to MOLTamp's slot menu.
+  const ACTIONS = ['playPause', 'next'];
+  function hit(e) {
+    const rc = canvas.getBoundingClientRect(), x = (e.clientX - rc.left) / GRID_CSS_PX, y = (e.clientY - rc.top) / GRID_CSS_PX;
+    return areas.findIndex((a) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h);
+  }
+  canvas.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.ctrlKey) return;
+    const i = hit(e);
+    if (i < 0) return;
+    if (i === 0 && np) { np.position = Math.min(np.duration || 1e9, np.position + (np.playing ? (performance.now() - polledAt) / 1000 : 0)); polledAt = performance.now(); np.playing = !np.playing; }
+    NowPlaying.control(ACTIONS[i]).catch(() => { /* the next poll shows the real state */ });
+    setTimeout(read, 300);
+  });
+  canvas.addEventListener('mousemove', (e) => { hover = hit(e); canvas.style.cursor = hover >= 0 ? 'pointer' : ''; });
+  canvas.addEventListener('mouseleave', () => { hover = -1; canvas.style.cursor = ''; });
+
+  CK.loop(pixScreen(canvas, (K, w, h, dt, t) => {
+    const playing = !!(np && np.playing), target = np ? station : 76;
+    needle += Math.sign(target - needle) * Math.min(Math.abs(target - needle), dt * 9);
+    knob = needle * 1.7;
+    meter += ((playing ? 0.45 + 0.5 * Math.abs(Math.sin(t * 3.1) * Math.sin(t * 1.7)) : 0) - meter) * (1 - Math.exp(-dt / 0.15));
+    // A walnut faceplate: the tuner is an object, it keeps its wood in every ambiance.
+    K.blend(0, 0, w, h, '#9c6b3c', '#b07b46', 0.5);
+    grain.forEach(([x, y, l]) => K.rect(x * w, y * h, 8 + l * 30, 1, '#87582f'));
+    K.rect(0, 0, w, 7, '#c9cdd3'); K.rect(0, 7, w, 1, '#7d828a'); K.text('FM STEREO TUNER', 3, 1, '#2a2e34');
+    const dx = 4, dy = 11, dw = Math.round(w * 0.66), dh = h - 27;
+    K.rect(dx - 1, dy - 1, dw + 2, dh + 2, '#3a2512'); K.rect(dx, dy, dw, dh, '#141008'); K.blend(dx, dy, dw, dh, '#141008', '#3a2a10', 0.25);
+    areas = [{ x: dx, y: dy, w: dw, h: dh }];
+    // The RDS window at the top of the dial: artist and title, Japanese included.
+    const rds = np ? (np.artist ? np.artist + ' — ' : '') + np.title : NowPlaying.label(res), size = Math.max(9, Math.min(12, Math.round(dh * 0.22)));
+    const rw = K.jpW(rds, size), room = dw - 8, off = rw > room ? Math.floor(t * 14) % (rw + 30) : 0;
+    K.clip(dx + 2, dy + 2, dw - 4, size + 2);
+    K.jp(rds, dx + 4 - off, dy + 2, np ? '#ffcf7a' : '#6a5030', size);
+    if (rw > room) K.jp(rds, dx + 4 - off + rw + 30, dy + 2, '#ffcf7a', size);
+    K.unclip();
+    const fx = (f) => Math.round(dx + 5 + (f - 76) / 14 * (dw - 10));
+    for (let f = 76; f <= 90; f += 0.5) {
+      const x = fx(f), major = f % 2 === 0;
+      K.rect(x, dy + dh - (major ? 6 : 4), 1, major ? 5 : 3, '#ffcf7a');
+      if (major && dw > 90) K.text(String(f), x - 3, dy + dh - 12, '#ffcf7a');
+    }
+    // The last tracks stay marked on the dial; the one playing is the brightest.
+    const labelY = dy + size + 6, rows = [-1e9, -1e9];
+    stations.slice().sort((a, b) => a.f - b.f).forEach((s) => {
+      const x = fx(s.f), cur = s.key === trackKey, col = cur ? '#ffe9b0' : '#a07a3a';
+      K.rect(x - 1, labelY, 3, 1, col); K.px(x, labelY + 1, col);
+      const label = s.label.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, 5);
+      if (!label || dw <= 90) return;
+      const lw = K.textW(label), row = rows.findIndex((r) => x - lw / 2 > r + 2);
+      if (row < 0) return;
+      rows[row] = x + lw / 2;
+      K.text(label, x - lw / 2, labelY + 3 + row * 6, col);
+    });
+    const nx = fx(needle);
+    K.rect(nx - 1, dy + 1, 3, dh - 2, blend(null, '#ff3030', 0.35)); K.rect(nx, dy + 1, 1, dh - 2, '#ff3030');
+    const ly = h - 12, tuned = np && Math.abs(needle - station) < 0.05;
+    K.rect(dx, ly, 3, 3, playing ? '#ff4b3a' : '#4a1a14'); K.text('STEREO', dx + 5, ly - 1, '#2a1c10');
+    K.rect(dx + 33, ly, 3, 3, tuned ? '#ffd23f' : '#4a3a14'); K.text('TUNED', dx + 38, ly - 1, '#2a1c10');
+    for (let i = 0; i < 5; i++) K.rect(dx + 62 + i * 3, ly + 3 - i, 2, i + 2, i < Math.round(meter * 5) ? '#62ff8a' : '#2a4a32');
+    const kx = Math.round(w * 0.85), ky = Math.round(h * 0.42), kr = Math.round(Math.min(w * 0.11, h * 0.24));
+    areas.push({ x: kx - kr, y: ky - kr, w: kr * 2, h: kr * 2 });
+    K.disc(kx, ky, kr + 1, hover === 1 ? '#6a5a40' : '#2a2a30'); K.disc(kx, ky, kr, '#4a4a52'); K.ring(kx, ky, kr - 2, '#6a6a74');
+    K.line(kx, ky, kx + Math.cos(knob) * (kr - 2), ky + Math.sin(knob) * (kr - 2), '#e6e6ea');
+    const fr = np ? needle.toFixed(1) : '--.-', pos = np ? Math.min(np.duration || 1e9, np.position + (playing ? (performance.now() - polledAt) / 1000 : 0)) : 0;
+    const tm = np ? Math.floor(pos / 60) + ':' + String(Math.floor(pos) % 60).padStart(2, '0') : (playing ? '' : 'OFF');
+    K.text(fr, kx - K.textW(fr) / 2, ky + kr + 4, '#2a1c10'); K.text(tm, kx - K.textW(tm) / 2, ky + kr + 10, '#2a1c10');
+  }), 30);
+})();
+</script>

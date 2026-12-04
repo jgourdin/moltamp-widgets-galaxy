@@ -1,0 +1,8 @@
+{
+  "id": "vz-cp-hifi-rack",
+  "name": "Hi-Fi Rack",
+  "description": "The front of an 80s stereo rack: a sixteen-band LED spectrum analyser with peak hold, two VU needles for the bass and the mids, and a red light on every kick.",
+  "author": "j0j0",
+  "version": "1.0.0",
+  "dataType": "frequency"
+}

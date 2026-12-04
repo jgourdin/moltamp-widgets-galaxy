@@ -1,0 +1,25 @@
+{
+  "id": "cp-windshield",
+  "name": "Windshield",
+  "version": "1.0.0",
+  "description": "The view from the driver's seat of a coupe on the bay road, OutRun-style pixel art, and a whole world around it. Claude drives: the car speeds up while Claude writes, every file it reads or edits passes overhead on a green gantry, a long think drives into a lit tunnel, a permission request stops the car at a red light, an error lights the hazards, sub-agents follow in convoy in the mirrors, each finished turn pays its cost at a toll gate. The real weather of your city (rain and wipers, storms over the bay, fog, snow) and the hour (sun and moon on their arc, lamps and windows switching on at dusk) change the scene as the day goes; a new git commit sets off fireworks over the bay, the song playing scrolls on a giant LED screen, a nearly full context piles up dark clouds and a compaction tears them open into a rainbow. The road goes on by ferry to Türkiye and France, driving on the right there, with their own districts, weather and festivals. Neon kana signs, ferries and surfers, a monorail, planes on approach, a hula girl dancing on the dash when music plays; on an ultra-wide screen the cabin opens onto both side windows and their door mirrors. After a long turn or a commit the camera leaves the car for twelve seconds, like a city pop sleeve: the coupe in profile along the bay, a poster with a striped sun and your project as the album title, or the car seen from above heading for the neon city.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "ipc": [
+      "system.weather",
+      "music.nowPlaying",
+      "telemetry.read",
+      "stats.read"
+    ],
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec",
+      "git.status"
+    ]
+  }
+}

@@ -1,0 +1,383 @@
+/* ═══════════════════════════════════════════════════════════════
+   CITY POP · AUTORADIO — a coupe's car stereo at night (MIT, j0j0)
+   Ribbed black faceplates with chrome trim, amber LCD windows for every label, the bay's neon reflected under the
+   screens. The City Pop widgets follow the time of day; this frame keeps the night palette, since a skin is CSS
+   and cannot read the clock.
+   ═══════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── Terminal ── Night Cruising, faded like an old sleeve: soft lavender on navy, six hues kept apart */
+  --t-foreground:    #d7d5ea;
+  --t-background:    #12162f;
+  --t-cursor:        #e6a756;
+  --t-cursor-accent: #12162f;
+  --t-selection:     rgba(230, 167, 86, 0.2);
+
+  --t-black:    #1b2043;
+  --t-red:      #ec7d96;
+  --t-green:    #8fd09b;
+  --t-yellow:   #e9c47a;
+  --t-blue:     #8aa9e6;
+  --t-magenta:  #cf9ce6;
+  --t-cyan:     #7ccfd8;
+  --t-white:    #c9cadf;
+
+  --t-bright-black:   #8088b4;
+  --t-bright-red:     #f29fb2;
+  --t-bright-green:   #a9dfb3;
+  --t-bright-yellow:  #f0d39a;
+  --t-bright-blue:    #a9bfec;
+  --t-bright-magenta: #dcb7ea;
+  --t-bright-cyan:    #9edde4;
+  --t-bright-white:   #e8e8f2;
+
+  /* ── Chrome ── amber LCD on black plastic, the bay's pink for accents */
+  --c-chrome-bg:     #0a0c1a;
+  --c-chrome-text:   #e6a756;
+  --c-chrome-border: #2a2f55;
+  --c-chrome-accent: #df7aa6;
+  --c-chrome-dim:    #8f96c8;
+  --c-chrome-hover:  #161a33;
+
+  /* ── Type & shape ── */
+  --font-chrome:   'SF Mono', Menlo, 'Hiragino Sans', monospace;
+  --font-terminal: 'SF Mono', Menlo, 'Hiragino Sans', monospace;
+  --radius: 4px;
+
+  /* ── Skin effects (0 = off, 1 = default, 2 = double) ── */
+  --effect-lcd-glow: 1;
+  --effect-chrome-trim: 1;
+  --effect-dash-neon: 1;
+  --effect-level-meter: 1;
+
+  /* ── Autoradio tokens ── */
+  --skin-dash:        #0a0c1a;
+  --skin-dash-hi:     #151935;
+  --skin-dash-low:    #05060d;
+  --skin-rib:         rgba(255, 255, 255, 0.025);
+  --skin-chrome-hi:   #eef1f6;
+  --skin-chrome:      #b9bfcb;
+  --skin-chrome-lo:   #5d6375;
+  --skin-lcd:         #e6a756;
+  --skin-lcd-dim:     #6e4a1c;
+  --skin-lcd-bg:      #1b1206;
+  --skin-lcd-glow:    rgba(230, 167, 86, 0.28);
+  --skin-neon:        #df7aa6;
+  --skin-neon-glow:   rgba(223, 122, 166, 0.18);
+  --skin-turq:        #6fc9bf;
+  --skin-alert:       #ec7d96;
+  --skin-silk:        #9aa0bd;
+  --skin-screen-shade: rgba(0, 0, 0, 0.55);
+  /* The driving instruments' blue-green VFD (the amber LCD stays with the audio). */
+  --skin-vfd:         #7df0d0;
+  --skin-vfd-ghost:   #123a33;
+  --skin-vfd-bg:      #071814;
+  --skin-vfd-glow:    rgba(125, 240, 208, 0.3);
+  --skin-transparent: rgba(0, 0, 0, 0);
+
+  /* Fine horizontal ribbing of moulded dashboard plastic. */
+  --skin-ribbing: repeating-linear-gradient(0deg, var(--skin-rib) 0 1px, var(--skin-transparent) 1px 3px);
+  --skin-faceplate: linear-gradient(to bottom, var(--skin-dash-hi), var(--skin-dash) 40%, var(--skin-dash-low));
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SHELL — the dashboard
+   ═══════════════════════════════════════════════════════════════ */
+
+.moltamp-shell {
+  background: var(--skin-ribbing), var(--skin-faceplate);
+}
+
+.moltamp-deck {
+  background: var(--skin-dash-low);
+  gap: 6px;
+  padding: 6px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TITLE BAR — a chrome strip over the stereo's station display
+   ═══════════════════════════════════════════════════════════════ */
+
+.moltamp-titlebar {
+  background: linear-gradient(to bottom, var(--skin-dash-hi), var(--skin-dash));
+  border-bottom: 1px solid var(--skin-chrome-lo);
+  box-shadow: inset 0 calc(2px * var(--effect-chrome-trim)) 0 var(--skin-chrome);
+  transition: border-color 0.3s ease;
+}
+
+.moltamp-titlebar > span:first-child {
+  padding: 1px 8px;
+  border-radius: 2px;
+  background: var(--skin-lcd-bg);
+  box-shadow: inset 0 0 0 1px var(--skin-lcd-dim);
+  color: var(--skin-lcd);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-shadow: 0 0 calc(6px * var(--effect-lcd-glow)) var(--skin-lcd-glow);
+}
+
+[data-shell-state="permission"] .moltamp-titlebar {
+  border-bottom-color: var(--skin-lcd);
+}
+
+[data-shell-state="error"] .moltamp-titlebar {
+  border-bottom-color: var(--skin-alert);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   VIBES — the screens, with the bay's neon reflected under them
+   ═══════════════════════════════════════════════════════════════ */
+
+.moltamp-vibes {
+  position: relative;
+}
+
+.moltamp-vibes::after {
+  content: '';
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: -3px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--skin-transparent), var(--skin-neon) 30%, var(--skin-turq) 70%, var(--skin-transparent));
+  box-shadow: 0 0 14px var(--skin-neon-glow);
+  opacity: var(--effect-dash-neon);
+  pointer-events: none;
+}
+
+.moltamp-vibes-slot {
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--skin-chrome-lo), inset 0 0 0 2px var(--skin-dash-low), inset 0 0 16px var(--skin-screen-shade);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   PANELS — stereo faceplates: chrome on top, silkscreen legends below
+   ═══════════════════════════════════════════════════════════════ */
+
+.moltamp-panel-left,
+.moltamp-panel-right {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--c-chrome-border);
+  border-bottom: 13px solid var(--skin-transparent);
+  border-radius: var(--radius);
+  background: var(--skin-ribbing), var(--skin-faceplate);
+  background-origin: border-box;
+  box-shadow: inset 0 calc(2px * var(--effect-chrome-trim)) 0 var(--skin-chrome),
+              inset 0 calc(3px * var(--effect-chrome-trim)) 0 var(--skin-chrome-lo);
+}
+
+/* Under the widgets, wherever they leave room: the door card with its 3-way speaker on the left, the centre console
+   with the vents, the climate control and the tape cubby on the right. Pixel art painted with the widgets' kit
+   (_skin/art, 2 CSS px per pixel), kept at its native size so the pixels stay square. */
+.moltamp-panel-left {
+  background: url('./assets/door.png') center bottom 16px / 380px auto no-repeat, var(--skin-ribbing), var(--skin-faceplate);
+  background-origin: border-box;
+}
+
+.moltamp-panel-right {
+  background: url('./assets/console.png') center bottom 16px / 380px auto no-repeat, var(--skin-ribbing), var(--skin-faceplate);
+  background-origin: border-box;
+}
+
+/* Silkscreened legends along the bottom edge of each faceplate. */
+.moltamp-panel-left::after,
+.moltamp-panel-right::after {
+  position: absolute;
+  bottom: -11px;
+  font: 600 8.5px/10px var(--font-chrome);
+  letter-spacing: 0.22em;
+  white-space: nowrap;
+  color: var(--skin-silk);
+  pointer-events: none;
+}
+
+.moltamp-panel-left::after {
+  content: 'AM · FM STEREO · カーステレオ';
+  left: 10px;
+  pointer-events: none;
+}
+
+.moltamp-panel-right::after {
+  content: 'AUTO REVERSE · オートリバース';
+  right: 10px;
+  pointer-events: none;
+}
+
+/* The ST indicator: dark at rest, lit amber while Claude is writing or using a tool. */
+.moltamp-panel-left::before {
+  content: 'ST';
+  position: absolute;
+  bottom: -11px;
+  right: 10px;
+  padding: 0 3px;
+  border-radius: 2px;
+  font: 700 8px/10px var(--font-chrome);
+  letter-spacing: 0.1em;
+  color: var(--skin-lcd-dim);
+  background: var(--skin-lcd-bg);
+  pointer-events: none;
+}
+
+[data-shell-state="streaming"] .moltamp-panel-left::before,
+[data-shell-state="tool-use"] .moltamp-panel-left::before {
+  color: var(--skin-lcd);
+  text-shadow: 0 0 calc(5px * var(--effect-lcd-glow)) var(--skin-lcd-glow);
+  pointer-events: none;
+}
+
+/* Bottom: a chrome-edged strip carrying the LED level meter. */
+.moltamp-panel-bottom {
+  position: relative;
+  border-top: 1px solid var(--skin-chrome-lo);
+  background: var(--skin-ribbing), var(--skin-dash);
+}
+
+.moltamp-panel-bottom::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 132px;
+  height: 6px;
+  margin-top: -3px;
+  background: repeating-linear-gradient(90deg, var(--skin-lcd-dim) 0 4px, var(--skin-transparent) 4px 6px);
+  opacity: var(--effect-level-meter);
+  pointer-events: none;
+}
+
+[data-shell-state="streaming"] .moltamp-panel-bottom::before,
+[data-shell-state="tool-use"] .moltamp-panel-bottom::before {
+  background: repeating-linear-gradient(90deg, var(--skin-lcd) 0 4px, var(--skin-transparent) 4px 6px);
+  filter: drop-shadow(0 0 calc(3px * var(--effect-lcd-glow)) var(--skin-lcd-glow));
+  animation: cp-level 0.45s steps(8) infinite alternate;
+  opacity: var(--effect-level-meter);
+  pointer-events: none;
+}
+
+[data-shell-state="error"] .moltamp-panel-bottom::before {
+  background: repeating-linear-gradient(90deg, var(--skin-alert) 0 4px, var(--skin-transparent) 4px 6px);
+  opacity: var(--effect-level-meter);
+  pointer-events: none;
+}
+
+@keyframes cp-level {
+  from { clip-path: inset(0 calc(78% * min(1, var(--effect-level-meter))) 0 0); }
+  to   { clip-path: inset(0 6% 0 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shell-state="streaming"] .moltamp-panel-bottom::before,
+  [data-shell-state="tool-use"] .moltamp-panel-bottom::before {
+    animation: none;
+    pointer-events: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TERMINAL — the screen in a chrome bezel
+   ═══════════════════════════════════════════════════════════════ */
+
+.moltamp-terminal {
+  border: 1px solid var(--skin-chrome-lo);
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 2px var(--skin-dash-low), inset 0 0 18px var(--skin-screen-shade);
+  transition: border-color 0.3s ease;
+}
+
+[data-shell-state="permission"] .moltamp-terminal {
+  border-color: var(--skin-lcd);
+}
+
+[data-shell-state="error"] .moltamp-terminal {
+  border-color: var(--skin-alert);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TABS — the preset buttons; the selected one lights its LCD
+   ═══════════════════════════════════════════════════════════════ */
+
+.moltamp-tabbar {
+  border-bottom: 1px solid var(--c-chrome-border);
+}
+
+.moltamp-tab {
+  font-family: var(--font-chrome);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--c-chrome-dim);
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--c-chrome-border);
+  transition: color 0.2s ease;
+}
+
+.moltamp-tab:hover {
+  color: var(--skin-lcd);
+}
+
+.moltamp-tab-active {
+  background: var(--skin-lcd-bg);
+  color: var(--skin-lcd);
+  box-shadow: inset 0 0 0 1px var(--skin-lcd-dim);
+  text-shadow: 0 0 calc(5px * var(--effect-lcd-glow)) var(--skin-lcd-glow);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   WIDGETS & STATUS BAR — the trip computer's LCD strip
+   ═══════════════════════════════════════════════════════════════ */
+
+.moltamp-widget {
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--c-chrome-border), 0 0 0 1px var(--skin-dash-low);
+}
+
+/* MOLTamp's own gauges and stat rows read like the trip computer: blue-green VFD figures, silkscreen labels. */
+.moltamp-model-badge {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--skin-vfd-bg);
+  box-shadow: inset 0 0 0 1px var(--skin-vfd-ghost);
+  color: var(--skin-vfd);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-shadow: 0 0 calc(5px * var(--effect-lcd-glow)) var(--skin-vfd-glow);
+}
+
+.moltamp-context-track {
+  background: var(--skin-vfd-ghost);
+  border-radius: 1px;
+}
+
+.moltamp-context-fill {
+  background: var(--skin-vfd);
+  border-radius: 1px;
+  box-shadow: 0 0 calc(6px * var(--effect-lcd-glow)) var(--skin-vfd-glow);
+}
+
+.moltamp-context-label,
+.moltamp-stat-label {
+  color: var(--skin-silk);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.moltamp-context-value,
+.moltamp-stat-value {
+  color: var(--skin-vfd);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 calc(5px * var(--effect-lcd-glow)) var(--skin-vfd-glow);
+}
+
+.moltamp-stat-row {
+  border-bottom: 1px solid var(--skin-vfd-ghost);
+}
+
+.moltamp-statusbar {
+  background: var(--skin-lcd-bg);
+  border-top: 1px solid var(--skin-chrome-lo);
+  color: var(--skin-lcd);
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 calc(4px * var(--effect-lcd-glow)) var(--skin-lcd-glow);
+}

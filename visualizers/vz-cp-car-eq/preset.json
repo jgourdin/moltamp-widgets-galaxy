@@ -1,0 +1,8 @@
+{
+  "id": "vz-cp-car-eq",
+  "name": "Car EQ",
+  "description": "The graphic equaliser of the coupe's car stereo, in the same ribbed black faceplate and chrome trim as the City Pop autoradio: thirteen LED columns from amber to red-orange with falling peak hold, the dB scale and the band frequencies printed on the plastic, the LOUDNESS lamp lighting on every beat and the tempo on a small amber LCD.",
+  "author": "j0j0",
+  "version": "1.0.0",
+  "dataType": "frequency"
+}

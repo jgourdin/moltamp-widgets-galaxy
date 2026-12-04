@@ -1,0 +1,18 @@
+{
+  "id": "cp-scramble",
+  "name": "Scramble",
+  "version": "1.0.0",
+  "description": "The Shibuya crossing seen from above, in the rain: every tool call sends umbrellas across in the tool's colour, the giant screen on the corner building shows the tool in use, the lights turn red while Claude waits or rests and the cars go again; a failed Bash leaves a red ring.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

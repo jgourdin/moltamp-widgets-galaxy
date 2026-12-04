@@ -1,0 +1,21 @@
+{
+  "id": "cp-autoradio",
+  "name": "Autoradio",
+  "version": "1.0.0",
+  "description": "Whatever your Mac is playing (Spotify, Apple Music…) on the coupe's FM car stereo, in the City Pop dashboard style. Every track tunes in on its own station: the display seeks to the new frequency when the track changes, the RDS line scrolls the artist and the title (Japanese titles included), the elapsed time fills a segment bar, and the three buttons drive the player: previous, play/pause, next.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "*",
+  "api": {
+    "ipc": [
+      "music.nowPlaying",
+      "music.playPause",
+      "music.next",
+      "music.previous"
+    ],
+    "stores": [
+      "event.events"
+    ]
+  }
+}

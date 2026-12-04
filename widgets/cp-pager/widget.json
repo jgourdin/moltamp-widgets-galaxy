@@ -1,0 +1,16 @@
+{
+  "id": "cp-pager",
+  "name": "Pocket Bell",
+  "version": "1.0.0",
+  "description": "A 1990 pager lying on the coupe's dashboard. Every turn Claude ends beeps in with the first line of its answer, a permission prompt rings the bell, a failed tool sends the dreaded 999, a sub-agent leaving says 4649; the pager shakes, the envelope blinks and the message scrolls across the backlit LCD, with the number code pager users once typed under it (0840 good morning, 39 thanks, 724106 what are you doing?). READ steps back through the last messages; a tall widget lists them.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events"
+    ]
+  }
+}

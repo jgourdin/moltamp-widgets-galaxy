@@ -1,0 +1,18 @@
+{
+  "id": "cp-eyecatch",
+  "name": "Eyecatch",
+  "version": "1.0.0",
+  "description": "The mid-episode card of an old anime: between tasks the screen counts the episodes of the session, and every finished task brings a full-frame \"to be continued\" with the title taken from Claude's last message.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

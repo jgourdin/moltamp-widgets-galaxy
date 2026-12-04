@@ -1,0 +1,18 @@
+{
+  "id": "cp-street-corner",
+  "name": "Street Corner",
+  "version": "1.0.0",
+  "description": "An a cappella chorus under a street lamp: every sub-agent Claude starts joins the line in a matching jacket and sings its part; when it is done it fades out and its voice stays on a 16-track tape.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

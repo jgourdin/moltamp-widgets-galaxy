@@ -1,0 +1,18 @@
+{
+  "id": "cp-skydive",
+  "name": "Skydive",
+  "version": "1.0.0",
+  "description": "Every task is a jump: the jumper waits at the plane's door, free-falls trailing rainbow smoke while Claude works, opens the canopy when the task ends, or the red reserve after an error, and lands on the beach.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

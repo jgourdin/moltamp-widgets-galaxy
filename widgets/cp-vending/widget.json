@@ -1,0 +1,18 @@
+{
+  "id": "cp-vending",
+  "name": "Jihanki",
+  "version": "1.0.0",
+  "description": "A vending machine glowing in the street at night: every tool family has its column of cans and its button that lights up, a finished task drops a can with a clunk, and a passing test run wins the 7777 lottery.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

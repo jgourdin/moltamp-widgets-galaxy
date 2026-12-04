@@ -1,0 +1,8 @@
+{
+  "id": "vz-cp-skyline-eq",
+  "name": "Skyline EQ",
+  "description": "A city skyline as a spectrum analyser: every tower rises with its band, its windows light up as the band climbs, the radio mast blinks on the kick and the bay mirrors it all. The sky follows the time of day.",
+  "author": "j0j0",
+  "version": "1.0.0",
+  "dataType": "frequency"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "cp-nav",
+  "name": "Navigation",
+  "version": "1.0.0",
+  "description": "The CRT map screen of a 1987 Japanese coupe, drawn from the repository Claude works in: every folder touched is a district, every file read or edited a point of interest, the files git sees as changed are solid landmarks. The car drives the streets to the file Claude is on, leaves its trail and reroutes when Claude jumps to another file. The destination runs along the top, the git branch names the expressway, one file visited is one km. MAP and ZOOM frame the map.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "git.status"
+    ]
+  }
+}

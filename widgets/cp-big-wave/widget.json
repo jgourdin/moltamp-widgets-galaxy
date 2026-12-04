@@ -1,0 +1,18 @@
+{
+  "id": "cp-big-wave",
+  "name": "Big Wave",
+  "version": "1.0.0",
+  "description": "Surf in pixel art at sunset: the swell grows with Claude's activity; the surfer waits on his board while Claude rests, paddles while it thinks, rides the wave while it writes, wipes out on an error and kicks out over the lip when a task is done.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "cp-fm-tuner",
+  "name": "FM Tuner",
+  "version": "1.0.0",
+  "description": "The dial of a walnut hi-fi tuner playing whatever your Mac plays (Spotify, Apple Music…). Every track has its own station: the needle sweeps to it when the track changes, the last tracks stay marked on the dial, the RDS window scrolls the artist and the title, STEREO lights while it plays and TUNED once the needle is on the station. Click the dial to play or pause, the knob for the next track.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "*",
+  "api": {
+    "ipc": [
+      "music.nowPlaying",
+      "music.playPause",
+      "music.next"
+    ],
+    "stores": [
+      "event.events"
+    ]
+  }
+}

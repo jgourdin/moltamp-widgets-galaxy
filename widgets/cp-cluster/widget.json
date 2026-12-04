@@ -1,0 +1,22 @@
+{
+  "id": "cp-cluster",
+  "name": "Gauge Cluster",
+  "version": "1.0.0",
+  "description": "The coupe's digital instrument cluster, a blue-green VFD as in the late-80s Japanese coupes. The speedometer follows the terminal's activity, the bar-graph tachometer the pace of tool calls, the fuel gauge what is left of the 5-hour usage limit and the temperature gauge the context window; the odometer rolls on the session's tokens. Warning lamps: CHECK on a failed tool, BRAKE while Claude waits for your permission, OIL on a compaction, the turn signals when a sub-agent leaves or comes back, the high beams through a long think. The gear selector shows Claude's state.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "ipc": [
+      "telemetry.read",
+      "stats.read"
+    ],
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

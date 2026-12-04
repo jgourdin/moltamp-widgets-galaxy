@@ -1,0 +1,15 @@
+{
+  "id": "cp-trip-map",
+  "name": "Trip Map",
+  "version": "1.0.0",
+  "description": "The road map on the passenger's lap: Japan, Türkiye and France as three pixel-art islands, their districts as stops along the road and the ferry crossings dotted across the sea. A small coupe blinks where the Windshield's car is driving right now and creeps along between two updates; the district's name in the local language, the next stop and the country run along the top. Day and night follow the Mac's clock. Needs the City Pop music bridge, which passes the Windshield's position on.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "*",
+  "api": {
+    "stores": [
+      "event.events"
+    ]
+  }
+}

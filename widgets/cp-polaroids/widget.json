@@ -1,0 +1,15 @@
+{
+  "id": "cp-polaroids",
+  "name": "Instant Photos",
+  "version": "1.0.0",
+  "description": "The day's commits as instant photos tucked under the straps of the driver's sun visor: each recent commit of the repository is a pixel-art snapshot of somewhere on the bay road (sunset sea, the city at night, palms, a pool, the highway, the tower), picked from its hash, with the commit message in ballpoint on the frame and how long ago it was taken. A new commit slides in on top and develops from grey.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "*",
+  "api": {
+    "stores": [
+      "git.status"
+    ]
+  }
+}

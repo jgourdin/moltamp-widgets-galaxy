@@ -1,0 +1,22 @@
+{
+  "id": "cp-cassette",
+  "name": "Cassette Deck",
+  "version": "1.0.0",
+  "description": "The auto-reverse cassette deck of the coupe's car stereo, with the Claude session as the mixtape behind the smoked door. The tape winds from the left reel to the right one as the context fills, the reels turn while Claude works and stop on PAUSE when it rests, a compaction rewinds the tape and auto-reverse flips to the next side (A, B, C…). The cream label carries the project, the model and the date in ballpoint capitals, and the mechanical counter counts the session's tool calls.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "ipc": [
+      "telemetry.read",
+      "stats.read"
+    ],
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

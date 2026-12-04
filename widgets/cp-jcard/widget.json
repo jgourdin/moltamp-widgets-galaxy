@@ -1,0 +1,18 @@
+{
+  "id": "cp-jcard",
+  "name": "J-Card",
+  "version": "1.0.0",
+  "description": "The paper insert of tonight's mixtape, next to the car stereo's cassette deck: every track your Mac plays (Spotify, Apple Music…) is written down in ballpoint as it starts, numbered and timed, the one playing marked with a beating heart, with the side and the total at the bottom. The list lasts until midnight. When MOLTamp gives widgets no track, run the City Pop music bridge.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "*",
+  "api": {
+    "ipc": [
+      "music.nowPlaying"
+    ],
+    "stores": [
+      "event.events"
+    ]
+  }
+}

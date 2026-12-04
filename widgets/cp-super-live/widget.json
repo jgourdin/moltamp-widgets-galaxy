@@ -1,0 +1,18 @@
+{
+  "id": "cp-super-live",
+  "name": "Super Live",
+  "version": "1.0.0",
+  "description": "A stadium concert: every tool call raises a lighter in the crowd, the spotlights sweep the stage while tools run and focus on the guitarist's solo while Claude writes, an error shakes the stage and a finished task brings fireworks and an encore.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "cp-led-board",
+  "name": "Yamanote",
+  "version": "1.0.0",
+  "description": "The LED board of a Tokyo commuter train: the next stop is the tool and file in use, the destination is the context window, \"please wait\" in amber while Claude waits for permission, a service suspension in red on an error and \"terminus\" when the task is done.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ],
+    "ipc": [
+      "telemetry.read",
+      "stats.read"
+    ]
+  }
+}

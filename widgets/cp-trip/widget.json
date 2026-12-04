@@ -1,0 +1,20 @@
+{
+  "id": "cp-trip",
+  "name": "Trip Computer",
+  "version": "1.0.0",
+  "description": "The coupe's blue-green VFD trip computer, five pages that turn every 7 seconds: CLOCK (time and Japanese date), TRIP COST (the session's cost, TRIP A since your last reset, the cost of the last turn), ECONOMY (tokens per dollar, tokens in and out), AVG SPEED (tool calls per hour, session and API time) and MODEL (the model in dot matrix, the context window). MODE shows the next page and holds it; RESET zeroes TRIP A, remembered across restarts.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "ipc": [
+      "telemetry.read",
+      "stats.read"
+    ],
+    "stores": [
+      "event.events"
+    ]
+  }
+}

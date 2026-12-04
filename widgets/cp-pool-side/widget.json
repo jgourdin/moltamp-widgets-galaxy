@@ -1,0 +1,18 @@
+{
+  "id": "cp-pool-side",
+  "name": "Pool Side",
+  "version": "1.0.0",
+  "description": "A pool seen from above like a painted sleeve: every file Claude edits makes a ripple at its own spot in the water (yellow for a new file), a ring buoy drifts and the palm's shadow turns with the real hour.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

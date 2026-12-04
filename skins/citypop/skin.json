@@ -1,0 +1,104 @@
+{
+  "id": "citypop",
+  "name": "City Pop",
+  "version": "1.0.0",
+  "author": "j0j0",
+  "description": "A coupe's dashboard at night: ribbed black faceplates with chrome trim, the driver's side on the left (the day's commits as instant photos under the sun visor, then the stereo's amber LCD: autoradio, graphic equalizer, cassette deck and tonight's J-card over the door speaker), the blue-green VFD instruments on the right (trip computer, gauge cluster, CRT navigation, pocket bell over the centre console), the bay road through the windshield. The City Pop widgets in pixel art follow the time of day. Made for the City Pop pack of the MOLTamp Widgets Galaxy.",
+  "engine": "1.0",
+  "tags": [
+    "dark",
+    "city-pop",
+    "retro",
+    "pixel-art",
+    "80s",
+    "neon"
+  ],
+  "effects": {
+    "lcd-glow": {
+      "label": "LCD Glow",
+      "description": "Amber glow of the stereo's LCD windows and of the ST indicator"
+    },
+    "chrome-trim": {
+      "label": "Chrome Trim",
+      "description": "Chrome strips along the title bar and the faceplates"
+    },
+    "dash-neon": {
+      "label": "Bay Neon",
+      "description": "The bay's pink and turquoise neon reflected under the screens"
+    },
+    "level-meter": {
+      "label": "Level Meter",
+      "description": "The stereo's LED level meter in the bottom bar, dancing while Claude works"
+    }
+  },
+  "defaultLayout": {
+    "tabAssignments": {
+      "intel": [
+        "custom-1",
+        "events",
+        "files"
+      ],
+      "signal": [
+        "custom-2",
+        "git"
+      ]
+    },
+    "tabVisibility": {
+      "custom-1": true,
+      "events": true,
+      "files": true,
+      "agents": false,
+      "custom-2": true,
+      "git": true,
+      "custom-3": false,
+      "custom-4": false
+    },
+    "customTabs": {
+      "custom-1": {
+        "label": "CABIN",
+        "widgets": [
+          "user-citypop-cp-polaroids",
+          "user-citypop-cp-autoradio",
+          "visualizer",
+          "user-citypop-cp-cassette",
+          "user-citypop-cp-jcard"
+        ]
+      },
+      "custom-2": {
+        "label": "DRIVE",
+        "widgets": [
+          "user-citypop-cp-trip",
+          "user-citypop-cp-cluster",
+          "user-citypop-cp-nav",
+          "user-citypop-cp-trip-map",
+          "user-citypop-cp-pager"
+        ]
+      }
+    },
+    "dimensions": {
+      "leftWidth": 380,
+      "rightWidth": 380,
+      "vibesHeight": 300,
+      "bottomHeight": 26,
+      "panelScale": 1,
+      "terminalScale": 1
+    },
+    "panelVisibility": {
+      "showVibes": true,
+      "showLeft": true,
+      "showRight": true,
+      "showBottom": true
+    },
+    "vibesDeck": {
+      "slots": [
+        {
+          "widgetId": "user-citypop-cp-windshield"
+        }
+      ],
+      "widths": [
+        100
+      ]
+    },
+    "visualizerPreset": "vz-cp-car-eq"
+  }
+}

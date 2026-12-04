@@ -1,0 +1,18 @@
+{
+  "id": "cp-night-cruising",
+  "name": "Night Cruising",
+  "version": "1.0.0",
+  "description": "A coupe drives along the bay in pixel art. It speeds up while Claude writes, goes through a tunnel while it thinks, stops at a red light while it waits for your permission and puts its hazards on after an error. Every file Claude reads or edits passes on a green highway sign. The sky follows the time of day, from the morning surf to the night drive, and the sun or the moon crosses it.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ]
+  }
+}

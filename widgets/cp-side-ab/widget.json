@@ -1,0 +1,22 @@
+{
+  "id": "cp-side-ab",
+  "name": "Face A / Face B",
+  "version": "1.0.0",
+  "description": "A turntable in pixel art: the record spins at 33 1/3 while Claude works, the tonearm moves toward the label as the context window fills, a compaction flips the record to its other side, and every finished task leaves a gap between two tracks.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ],
+    "ipc": [
+      "telemetry.read",
+      "stats.read"
+    ]
+  }
+}

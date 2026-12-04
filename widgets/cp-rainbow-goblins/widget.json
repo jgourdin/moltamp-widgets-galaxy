@@ -1,0 +1,22 @@
+{
+  "id": "cp-rainbow-goblins",
+  "name": "Rainbow Goblins",
+  "version": "1.0.0",
+  "description": "Seven goblins, one per colour, eat the rainbow over the valley: the fuller Claude's context window, the more of the rainbow is gone and the fatter they get. A compaction makes the rainbow strike back: a flash of light, the goblins fall and the arc is whole again.",
+  "author": "j0j0",
+  "category": "CityPop",
+  "sizing": "fill",
+  "agent": "claude",
+  "api": {
+    "shellState": true,
+    "stores": [
+      "event.events",
+      "telemetry.activity",
+      "telemetry.bytesPerSec"
+    ],
+    "ipc": [
+      "telemetry.read",
+      "stats.read"
+    ]
+  }
+}
